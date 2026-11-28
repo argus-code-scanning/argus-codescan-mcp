@@ -121,3 +121,32 @@ async def test_run_pci_scan_checks_pan_when_target_is_a_file(tmp_path: Path):
     src.write_text('CARD = "4539148803436467"\n')
     result = await run_pci_scan(str(src))
     assert any(f.rule_id == "pci-pan-in-source" for f in result.findings)
+
+
+# --- #292: card context, not Luhn alone -------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_run_pci_scan_drops_luhn_passing_noise_without_card_context(tmp_path: Path):
+    """#292: coordinates, long IDs, timestamps and bare Luhn-valid runs are not cards."""
+    (tmp_path / "centroids.js").write_text(
+        "export const CENTROIDS = [23.45678901234567, 45.67890123456789, 12.34567890123456];\n"
+        "export const IDS = [4539148803436467, 4539148803436509];\n"
+        'export const token = "4539148803436467";\n'
+        "const created = 4539148803433;\n"
+    )
+    result = await run_pci_scan(str(tmp_path))
+    assert not [f for f in result.findings if f.rule_id == "pci-pan-in-source"]
+
+
+@pytest.mark.asyncio
+async def test_run_pci_scan_keeps_pan_with_card_context(tmp_path: Path):
+    """#292: a card key on the line, card-typical grouping, or a network brand keeps it."""
+    (tmp_path / "billing.js").write_text(
+        'const order = { cardNumber: "4539148803436467" };\n'
+        'const saved = "4539 1488 0343 6467";\n'
+        'const amex = "3761-249833-04571";\n'
+    )
+    result = await run_pci_scan(str(tmp_path))
+    pans = [f for f in result.findings if f.rule_id == "pci-pan-in-source"]
+    assert sorted(f.line for f in pans) == [1, 2, 3]
