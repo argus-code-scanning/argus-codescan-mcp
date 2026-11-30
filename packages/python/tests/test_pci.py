@@ -150,3 +150,32 @@ async def test_run_pci_scan_keeps_pan_with_card_context(tmp_path: Path):
     result = await run_pci_scan(str(tmp_path))
     pans = [f for f in result.findings if f.rule_id == "pci-pan-in-source"]
     assert sorted(f.line for f in pans) == [1, 2, 3]
+
+
+@pytest.mark.asyncio
+async def test_run_pci_scan_card_words_in_camel_case(tmp_path: Path):
+    """#292: creditCard / customerCard count as card context; discard / company do not."""
+    (tmp_path / "checkout.ts").write_text(
+        'const creditCard = "4539148803436467";\n'
+        'const customerCard = "4539148803436467";\n'
+        'const PAYMENT_PAN = "4539148803436467";\n'
+        "const discardAfter = 4539148803436467;\n"
+        "const companyId = 4539148803436467;\n"
+    )
+    result = await run_pci_scan(str(tmp_path))
+    pans = [f for f in result.findings if f.rule_id == "pci-pan-in-source"]
+    assert sorted(f.line for f in pans) == [1, 2, 3]
+
+
+@pytest.mark.asyncio
+async def test_run_pci_scan_network_lengths(tmp_path: Path):
+    """#292: Visa 13/16/19 and Discover 19 are real lengths; a 15-digit Visa is not."""
+    (tmp_path / "cards.py").write_text(
+        'card = "4539888888883"\n'
+        'card = "4539888888888888888"\n'
+        'card = "6011888888888888886"\n'
+        'card = "453988888888888"\n'
+    )
+    result = await run_pci_scan(str(tmp_path))
+    pans = [f for f in result.findings if f.rule_id == "pci-pan-in-source"]
+    assert sorted(f.line for f in pans) == [1, 2, 3]

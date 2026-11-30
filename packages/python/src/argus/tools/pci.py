@@ -56,25 +56,36 @@ _KNOWN_TEST_PANS = frozenset(
 _PAN_DATA_SUFFIXES = frozenset(
     {".json", ".yaml", ".yml", ".csv", ".tsv", ".sql", ".xml", ".properties", ".ini", ".toml"}
 )
-# Card-ish keys near the match: assignments, object keys, log lines, error text.
-_PAN_CONTEXT_KEYS = re.compile(
-    r"(?i)(?<![a-z0-9])"
-    r"(?:"
-    r"cards?|card(?:s|number|_number|num|_num)?|cc_?num(?:ber)?|pan|"
-    r"credits?|payments?|amex|visa|master_?card|discover|diners|jcb|unionpay"
-    r")"
-    r"(?![a-z0-9])"
-)
+# Card-ish words near the match: assignments, object keys, log lines, error text. The
+# line is split into words first so camelCase (creditCard, customerCard), snake_case,
+# kebab-case and UPPER_CASE all count, while "discard", "company" or "expand" do not.
+_PAN_CONTEXT_WORDS = frozenset(
+    {
+        "card", "cards", "cardholder", "cardnumber", "cardnum", "cardno", "creditcard",
+        "credit", "payment", "payments", "pan", "cc", "ccnum", "ccnumber",
+        "amex", "visa", "mastercard", "discover", "diners", "jcb", "unionpay",
+    }
+)  # fmt: skip
+_WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
 # 4-4-4-4 grouping (16-digit networks) or Amex 4-6-5: the separators a human, a payment
 # form or a template prints. A bare unseparated run is not card formatting.
 _PAN_GROUPED = re.compile(r"\d{4,6}(?:[ -]\d{4,6}){1,4}")
 
 
 def _pan_length_ok(digits: str) -> bool:
-    """Amex (34/37) issues 15 digits; every other network here issues 16 (#292)."""
+    """The lengths each network issues (#292): Amex 15, Mastercard 16, Visa 13/16/19,
+    Discover 16-19. pci-pan.yaml only matches those prefixes."""
     if digits[:2] in {"34", "37"}:
         return len(digits) == 15
+    if digits[0] == "4":
+        return len(digits) in {13, 16, 19}
+    if digits[0] == "6":
+        return 16 <= len(digits) <= 19
     return len(digits) == 16
+
+
+def _has_card_word(line: str) -> bool:
+    return any(w.lower() in _PAN_CONTEXT_WORDS for w in _WORD.findall(line))
 
 
 def _is_pan_data_file(path: Path) -> bool:
@@ -88,7 +99,7 @@ def _pan_has_card_context(path: Path, line: str, text: str) -> bool:
         return True
     if _PAN_GROUPED.fullmatch(text):
         return True
-    return bool(_PAN_CONTEXT_KEYS.search(line))
+    return _has_card_word(line)
 
 
 def _line_has_real_pan(

@@ -150,4 +150,31 @@ describe("scan pii: PAN card context (#292)", () => {
     const lines = r.findings.filter((f) => f.ruleId === "pci-pan-in-source").map((f) => f.line);
     expect(lines.sort((a, b) => a - b)).toEqual([1, 2, 3]);
   });
+
+  it("counts camelCase card words, not discard or company", async () => {
+    const dir = project({
+      "checkout.ts":
+        'const creditCard = "4539148803436467";\n' +
+        'const customerCard = "4539148803436467";\n' +
+        'const PAYMENT_PAN = "4539148803436467";\n' +
+        "const discardAfter = 4539148803436467;\n" +
+        "const companyId = 4539148803436467;\n",
+    });
+    const r = await runPiiScan(dir);
+    const lines = r.findings.filter((f) => f.ruleId === "pci-pan-in-source").map((f) => f.line);
+    expect(lines.sort((a, b) => a - b)).toEqual([1, 2, 3]);
+  });
+
+  it("keeps Visa 13/19 and Discover 19, drops a 15-digit Visa", async () => {
+    const dir = project({
+      "cards.js":
+        'const card1 = "4539888888883";\n' +
+        'const card2 = "4539888888888888888";\n' +
+        'const card3 = "6011888888888888886";\n' +
+        'const card4 = "453988888888888";\n',
+    });
+    const r = await runPiiScan(dir);
+    const lines = r.findings.filter((f) => f.ruleId === "pci-pan-in-source").map((f) => f.line);
+    expect(lines.sort((a, b) => a - b)).toEqual([1, 2, 3]);
+  });
 });
