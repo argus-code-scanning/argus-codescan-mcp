@@ -61,7 +61,7 @@
     "check-pack": "node scripts/check-pack.mjs"
   },
   "dependencies": {
-    "eslint": "^9.0.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-security": "^3.0.0",
     "execa": "^9.0.0",
     "which": "^4.0.0"
