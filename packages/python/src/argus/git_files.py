@@ -65,19 +65,23 @@ def find_git_root(start: str | Path) -> Path:
     return Path(proc.stdout.strip()).resolve()
 
 
-def _git_lines(repo_root: Path, *args: str) -> list[str]:
+def _git_lines(repo_root: Path, command: str, *args: str) -> list[str]:
+    # Same as pr_scan.py and the npm review.ts: NUL-separated paths decoded as
+    # UTF-8, so non-ASCII names, spaces and newlines in names survive.
     proc = subprocess.run(
-        ["git", *args],
+        ["git", "-c", "core.quotepath=false", command, "-z", *args],
         cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=30,
         check=False,
     )
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout or "git command failed").strip()
         raise GitFilesError(err)
-    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    return [name for name in proc.stdout.split("\0") if name]
 
 
 def _under_skip_dir(rel: Path) -> bool:
