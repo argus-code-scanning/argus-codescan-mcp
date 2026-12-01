@@ -29,6 +29,11 @@ PCI_RULE_FILES = ("pci-dss.yaml", "pci-pan.yaml")
 # pci-pan-in-source (pci-pan.yaml) only marks a candidate. A YAML rule can't run a
 # checksum, so a match is kept only if a number the rule matched on that line passes Luhn
 # and isn't a well-known test card, and only outside test and docs paths.
+# #292: Luhn alone is not enough either - centred coordinates, long numeric IDs and
+# millisecond timestamps Luhn-pass by chance. A kept candidate also needs card context:
+# card-typical grouping (4-4-4-4, Amex 4-6-5), a card-ish key on the line (card|pan|
+# cc_num|credit|payment|cardNumber, or a network brand), or a data-file path
+# (.csv/.json/.sql and friends) where real cards actually end up.
 _PAN_RULE_ID = "pci-pan-in-source"
 _PAN_SKIP_CONTEXTS = frozenset({"test", "docs"})
 _KNOWN_TEST_PANS = frozenset(
@@ -46,6 +51,55 @@ _KNOWN_TEST_PANS = frozenset(
         "6011000990139424",
     }
 )
+# Data files where real cardholder data lands (seeds, fixtures, dumps, exports): card
+# context is not required there - #292 keeps the current behaviour for data files.
+_PAN_DATA_SUFFIXES = frozenset(
+    {".json", ".yaml", ".yml", ".csv", ".tsv", ".sql", ".xml", ".properties", ".ini", ".toml"}
+)
+# Card-ish words near the match: assignments, object keys, log lines, error text. The
+# line is split into words first so camelCase (creditCard, customerCard), snake_case,
+# kebab-case and UPPER_CASE all count, while "discard", "company" or "expand" do not.
+_PAN_CONTEXT_WORDS = frozenset(
+    {
+        "card", "cards", "cardholder", "cardnumber", "cardnum", "cardno", "creditcard",
+        "credit", "payment", "payments", "pan", "cc", "ccnum", "ccnumber",
+        "amex", "visa", "mastercard", "discover", "diners", "jcb", "unionpay",
+    }
+)  # fmt: skip
+_WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
+# 4-4-4-4 grouping (16-digit networks) or Amex 4-6-5: the separators a human, a payment
+# form or a template prints. A bare unseparated run is not card formatting.
+_PAN_GROUPED = re.compile(r"\d{4,6}(?:[ -]\d{4,6}){1,4}")
+
+
+def _pan_length_ok(digits: str) -> bool:
+    """The lengths each network issues (#292): Amex 15, Mastercard 16, Visa 13/16/19,
+    Discover 16-19. pci-pan.yaml only matches those prefixes."""
+    if digits[:2] in {"34", "37"}:
+        return len(digits) == 15
+    if digits[0] == "4":
+        return len(digits) in {13, 16, 19}
+    if digits[0] == "6":
+        return 16 <= len(digits) <= 19
+    return len(digits) == 16
+
+
+def _has_card_word(line: str) -> bool:
+    return any(w.lower() in _PAN_CONTEXT_WORDS for w in _WORD.findall(line))
+
+
+def _is_pan_data_file(path: Path) -> bool:
+    name = path.name
+    return path.suffix.lower() in _PAN_DATA_SUFFIXES or name == ".env" or name.startswith(".env.")
+
+
+def _pan_has_card_context(path: Path, line: str, text: str) -> bool:
+    """Card context for a Luhn-passing match: data file, grouping, or a card-ish key."""
+    if _is_pan_data_file(path):
+        return True
+    if _PAN_GROUPED.fullmatch(text):
+        return True
+    return _has_card_word(line)
 
 
 def _line_has_real_pan(
@@ -54,7 +108,12 @@ def _line_has_real_pan(
     line_no: int,
     cache: dict[Path, list[str]],
 ) -> bool:
-    """Re-read the matched line and Luhn-check each number the rule pattern matched."""
+    """Re-read the matched line and Luhn-check each number the rule pattern matched.
+
+    A match is kept only when its number passes Luhn, is not a well-known test card,
+    has the length its network issues (#292), and the line carries card context -
+    unless the match sits in a data file, where real cards end up (#292).
+    """
     if path not in cache:
         try:
             cache[path] = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -63,9 +122,15 @@ def _line_has_real_pan(
     lines = cache[path]
     if not 0 < line_no <= len(lines):
         return False
-    for match in pattern.finditer(lines[line_no - 1]):
+    line = lines[line_no - 1]
+    for match in pattern.finditer(line):
         digits = re.sub(r"[ -]", "", match.group(0))
-        if digits not in _KNOWN_TEST_PANS and luhn_valid(digits):
+        if (
+            digits not in _KNOWN_TEST_PANS
+            and luhn_valid(digits)
+            and _pan_length_ok(digits)
+            and _pan_has_card_context(path, line, match.group(0))
+        ):
             return True
     return False
 

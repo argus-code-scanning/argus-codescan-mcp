@@ -44,11 +44,41 @@ export function luhnValid(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-function lineHasRealPan(rule: Rule, line: string): boolean {
+/**
+ * The lengths each network issues (#292): Amex 15, Mastercard 16, Visa 13/16/19,
+ * Discover 16-19. pci-pan.yaml only matches those prefixes.
+ */
+function panLengthOk(digits: string): boolean {
+  if (digits.startsWith("34") || digits.startsWith("37")) return digits.length === 15;
+  if (digits.startsWith("4")) return [13, 16, 19].includes(digits.length);
+  if (digits.startsWith("6")) return digits.length >= 16 && digits.length <= 19;
+  return digits.length === 16;
+}
+
+// #292: Luhn alone is not enough - centred coordinates, long numeric IDs and
+// millisecond timestamps Luhn-pass by chance. In source files a kept candidate also
+// needs card context: card-typical grouping (4-4-4-4, Amex 4-6-5) or a card-ish word
+// on the line. Data files (.csv/.json/.sql and friends) keep the old behaviour.
+const PAN_GROUPED = /^\d{4,6}(?:[ -]\d{4,6}){1,4}$/;
+// The line is split into words first so camelCase (creditCard, customerCard),
+// snake_case, kebab-case and UPPER_CASE all count, while "discard" or "company" do not.
+const PAN_CONTEXT_WORDS = new Set([
+  "card", "cards", "cardholder", "cardnumber", "cardnum", "cardno", "creditcard",
+  "credit", "payment", "payments", "pan", "cc", "ccnum", "ccnumber",
+  "amex", "visa", "mastercard", "discover", "diners", "jcb", "unionpay",
+]);
+const WORD = /[A-Z]?[a-z]+|[A-Z]+(?![a-z])/g;
+
+function hasCardWord(line: string): boolean {
+  return (line.match(WORD) ?? []).some((w) => PAN_CONTEXT_WORDS.has(w.toLowerCase()));
+}
+
+function lineHasRealPan(rule: Rule, line: string, dataFile = false): boolean {
   const re = new RegExp(rule.pattern.source, `${rule.pattern.flags.replace("g", "")}g`);
   for (const m of line.matchAll(re)) {
     const digits = m[0].replace(/[ -]/g, "");
-    if (!KNOWN_TEST_PANS.has(digits) && luhnValid(digits)) return true;
+    if (KNOWN_TEST_PANS.has(digits) || !luhnValid(digits) || !panLengthOk(digits)) continue;
+    if (dataFile || PAN_GROUPED.test(m[0]) || hasCardWord(line)) return true;
   }
   return false;
 }
@@ -111,7 +141,12 @@ export async function runPiiScan(target: string): Promise<ScanResult> {
     const id = f.ruleId ?? "";
     if (id === PAN_RULE) {
       const text = lineText ?? readLines(join(root, f.file ?? ""), cache)[(f.line ?? 1) - 1] ?? "";
-      if (f.context === "test" || f.context === "docs" || !panRule || !lineHasRealPan(panRule, text)) {
+      if (
+        f.context === "test" ||
+        f.context === "docs" ||
+        !panRule ||
+        !lineHasRealPan(panRule, text, isDataFile(basename(f.file ?? "")))
+      ) {
         dropped++;
         return false;
       }
