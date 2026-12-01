@@ -27,6 +27,7 @@ export const PACKS = [
   "java",
   "rust",
   "go",
+  "tls",
 ];
 
 // YAML language names -> argus-native language names. Rules without `languages` run on
