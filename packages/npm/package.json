@@ -62,7 +62,7 @@
   },
   "dependencies": {
     "eslint": "^9.0.0",
-    "eslint-plugin-security": "^3.0.0",
+    "eslint-plugin-security": "^4.2.1",
     "execa": "^9.0.0",
     "which": "^4.0.0"
   },
