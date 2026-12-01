@@ -1,0 +1,29 @@
+# Keeps the pinned action SHAs and dependencies current. Each update is a pull request
+# that goes through CI, the supply-chain guard and review like any other.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /packages/npm
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: pip
+    directory: /packages/python
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: pip
+    directory: /packages/languages
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

@@ -2,9 +2,14 @@
 
 ## Supported Versions
 
-| Version | Supported |
+Security fixes go into the latest release of each package.
+
+| Package | Supported |
 |---------|-----------|
-| 0.1.x   | ✅ |
+| `argus-scan` (PyPI) 0.13.x | ✅ |
+| `argus-languages` (PyPI) 0.11.x | ✅ |
+| `argus-codescan` (npm) 0.15.x | ✅ |
+| Older versions | ❌ Please upgrade |
 
 ## Reporting a Vulnerability
 
@@ -36,6 +41,30 @@ Issues in scope:
 Issues out of scope (report to the upstream project):
 - Vulnerabilities in Semgrep, Bandit, Trivy, OWASP ZAP, Gitleaks, etc.
 - Vulnerabilities in MCP itself (report to Anthropic)
+
+## How the project protects its releases
+
+Argus runs on developers' machines and in CI, so a malicious change to it would be a
+supply-chain attack on everyone who installs it. These checks are in place:
+
+- **Every change is reviewed.** All code goes through a pull request and needs a review
+  from a maintainer listed in [`.github/CODEOWNERS`](.github/CODEOWNERS).
+- **Supply-chain guard on every pull request.** The
+  [`supply-chain-guard`](.github/workflows/supply-chain-guard.yml) check runs main's copy of
+  the guard against the pull request's files, without running any of them. It blocks npm
+  install scripts, Python build hooks, dependencies from outside npm/PyPI, binaries,
+  hidden Unicode (Trojan Source), long encoded blobs and code that Argus's own malware rules
+  flag, and lists every change to workflows, manifests and build scripts for the reviewer.
+- **Nothing runs at install time.** The npm package has no `preinstall`/`postinstall`
+  scripts, and the Python packages build with plain hatchling (no `setup.py`, no hooks).
+- **Pinned CI.** Every GitHub Action is pinned to a full commit SHA, and Dependabot proposes
+  updates as reviewed pull requests. Workflows run with a read-only token by default.
+- **Traceable releases.** The release workflows publish only from `v*` tags, using npm
+  provenance and PyPI trusted publishing, so a package built by CI can be traced back to the
+  exact commit and workflow run that built it. Moving every package to this path is
+  tracked in #297.
+
+If you think one of these can be bypassed, please report it privately as described above.
 
 ## Responsible Disclosure
 

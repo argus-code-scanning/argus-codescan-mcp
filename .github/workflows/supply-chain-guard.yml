@@ -1,0 +1,67 @@
+# Blocks pull requests that try to sneak in install-time scripts, build hooks, dependencies
+# from outside npm/PyPI, binaries, hidden Unicode or malware, and lists every change to
+# workflows, manifests and build scripts for the reviewer. Details in
+# .github/scripts/supply_chain_guard.py.
+#
+# Security: pull_request_target runs main's copy of this workflow and of the guard script,
+# so a pull request can't edit the guard to let itself through. The pull request is
+# checked out only as data: nothing from it is installed, imported or executed, the token
+# is read-only, and no secrets are used. Argus comes from a released PyPI build.
+name: Supply-chain guard
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supply-chain-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: Supply-chain guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out main (the trusted guard)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: trusted
+          persist-credentials: false
+
+      - name: Check out the pull request as data (never run)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git -C pr fetch --no-tags --quiet "https://github.com/${GITHUB_REPOSITORY}.git" "$BASE_SHA"
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Argus from PyPI (a released build, not this pull request's code)
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -m venv argus-venv
+          argus-venv/bin/pip install --quiet --disable-pip-version-check "argus-scan==0.13.0"
+
+      - name: Run the guard
+        working-directory: ${{ runner.temp }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          python -I "$GITHUB_WORKSPACE/trusted/.github/scripts/supply_chain_guard.py"
+          --repo "$GITHUB_WORKSPACE/pr" --base "$BASE_SHA" --head "$HEAD_SHA"
+          --argus "$RUNNER_TEMP/argus-venv/bin/argus"
