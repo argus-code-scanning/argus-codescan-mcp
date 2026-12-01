@@ -1,0 +1,14 @@
+# Every change needs a review from a maintainer. With "Require review from Code Owners"
+# turned on for main, nothing merges without it.
+*                                    @OkiriGabriel
+
+# Files that decide what CI runs and what gets published. Listed on their own so the
+# rule stays even if the catch-all above is ever narrowed.
+/.github/                            @OkiriGabriel
+/action.yml                          @OkiriGabriel
+/.argus.yml                          @OkiriGabriel
+**/package.json                      @OkiriGabriel
+**/package-lock.json                 @OkiriGabriel
+**/pyproject.toml                    @OkiriGabriel
+**/Dockerfile*                       @OkiriGabriel
+/packages/npm/scripts/               @OkiriGabriel
