@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
@@ -49,7 +51,7 @@ def test_list_changed_files_vs_head(tmp_path: Path) -> None:
         if "rev-parse" in cmd:
             R.stdout = f"{tmp_path}\n"
         elif "diff" in cmd:
-            R.stdout = "app.py\nnode_modules/pkg/x.js\n"
+            R.stdout = "app.py\0node_modules/pkg/x.js\0"
         elif "ls-files" in cmd:
             R.stdout = ""
         return R()
@@ -75,7 +77,7 @@ def test_list_changed_files_staged_only(tmp_path: Path) -> None:
         if "rev-parse" in cmd:
             R.stdout = f"{tmp_path}\n"
         elif "--cached" in cmd:
-            R.stdout = "staged.py\n"
+            R.stdout = "staged.py\0"
         return R()
 
     with patch("argus.git_files.subprocess.run", side_effect=_fake_run):
@@ -98,3 +100,26 @@ def test_build_review_tree_and_remap(tmp_path: Path) -> None:
         assert tree.remap_finding_path(str(staged)) == "pkg/main.py"
     finally:
         tree.cleanup()
+
+
+@pytest.mark.parametrize("quotepath", ["default", "false"])
+@pytest.mark.parametrize("name", ["設定.py", "my settings.py"])
+def test_list_changed_files_staged_real_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, quotepath: str, name: str
+) -> None:
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    # Ignore the machine's git config: start from git's defaults (core.quotepath=true).
+    gitconfig = tmp_path / "gitconfig"
+    gitconfig.write_text("" if quotepath == "default" else "[core]\n\tquotepath = false\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / name).write_text("x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "--", name], cwd=repo, check=True)
+
+    _, files = list_changed_files(repo, staged=True)
+
+    assert [f.name for f in files] == [name]
