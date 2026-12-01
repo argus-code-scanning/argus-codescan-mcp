@@ -1769,7 +1769,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "confidence": "medium",
     "classification": "unset",
     "fixGuidance": "Redirect to a value you control: look the destination up in an allowlist, or accept a relative path only (next.startsWith(\"/\") && !next.startsWith(\"//\")) and fall back to a fixed route.",
-    "guardedBy": "",
+    "guardedBy": "\\.startsWith\\(\\s*[\\\"'`]//?[\\\"'`]\\s*\\)|\\.host(?:name)?\\s*[!=]==?|[!=]==?\\s*[\\w.]+\\.host(?:name)?\\b|\\b(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)\\w*\\.(?:includes|has|indexOf)\\s*\\(",
     "inlineIgnore": true
   },
   {
@@ -1786,7 +1786,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "confidence": "medium",
     "classification": "unset",
     "fixGuidance": "Redirect to url_for(\"endpoint\") or to a destination checked against an allowlist. If a \"next\" parameter is needed, accept it only when urlparse(next).netloc is empty and it starts with \"/\".",
-    "guardedBy": "",
+    "guardedBy": "\\bis_safe_url\\b|\\burl_has_allowed_host_and_scheme\\b|\\.netloc\\b|\\.startswith\\(\\s*[\\\"']//?[\\\"']\\s*\\)|\\bin\\s+(?:self\\.)?(?:(?:ALLOWED|allowed|SAFE|safe|TRUSTED|trusted)_\\w+|(?:ALLOW|allow|WHITE|white)_?(?:LIST|list)\\w*)",
     "inlineIgnore": true
   },
   {
@@ -1803,7 +1803,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "confidence": "medium",
     "classification": "unset",
     "fixGuidance": "Validate the destination with django.utils.http.url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()}) before redirecting, or redirect to a named route.",
-    "guardedBy": "",
+    "guardedBy": "\\bis_safe_url\\b|\\burl_has_allowed_host_and_scheme\\b|\\.netloc\\b|\\.startswith\\(\\s*[\\\"']//?[\\\"']\\s*\\)|\\bin\\s+(?:self\\.)?(?:(?:ALLOWED|allowed|SAFE|safe|TRUSTED|trusted)_\\w+|(?:ALLOW|allow|WHITE|white)_?(?:LIST|list)\\w*)",
     "inlineIgnore": true
   },
   {
@@ -1822,7 +1822,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "confidence": "medium",
     "classification": "unset",
     "fixGuidance": "Map the request value to a destination you control (an allowlist or a view name), or accept a relative path only: url.startsWith(\"/\") && !url.startsWith(\"//\").",
-    "guardedBy": "",
+    "guardedBy": "\\.startsWith\\(\\s*[\\\"']//?[\\\"']\\s*\\)|\\.getHost\\s*\\(\\s*\\)|\\.host\\s*[!=]=|\\bUrlUtils\\.is(?:ValidRedirect|Absolute)Url\\b|\\b(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)\\w*\\.contains(?:Key)?\\s*\\(",
     "inlineIgnore": true
   },
   {
@@ -1839,7 +1839,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "confidence": "low",
     "classification": "unset",
     "fixGuidance": "Use LocalRedirect(returnUrl), which rejects absolute URLs, or guard the call with if (Url.IsLocalUrl(returnUrl)) and fall back to a fixed route otherwise.",
-    "guardedBy": "",
+    "guardedBy": "\\bIsLocalUrl\\b|\\bIsUrlLocalToHost\\b",
     "inlineIgnore": true
   },
   {
@@ -1855,8 +1855,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "multiline": false,
     "confidence": "medium",
     "classification": "unset",
-    "fixGuidance": "Redirect to a route helper or a path looked up from an allowlist. redirect_back(fallback_location: root_path) is safe; passing allow_other_host: true with a params value re-opens the redirect.",
-    "guardedBy": "",
+    "fixGuidance": "Redirect to a route helper, or to url_from(params[:return_to]) || root_path (Rails 7+), which returns nil for another host. Passing allow_other_host: true with a params value re-opens it.",
+    "guardedBy": "\\burl_from\\s*\\(|allow_other_host:\\s*false|only_path:\\s*true|\\.start_with\\?\\s*\\(?\\s*[\\\"']//?[\\\"']|\\.host\\s*[!=]=|\\b(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)\\w*\\.include\\?",
     "inlineIgnore": true
   },
   {
@@ -1873,7 +1873,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "confidence": "medium",
     "classification": "unset",
     "fixGuidance": "Look the destination up in an allowlist, or accept a relative path only: strings.HasPrefix(next, \"/\") && !strings.HasPrefix(next, \"//\").",
-    "guardedBy": "",
+    "guardedBy": "strings\\.HasPrefix\\s*\\([^\\n]*?,\\s*\\\"//?\\\"\\s*\\)|\\.Hostname\\s*\\(\\s*\\)|\\.Host\\s*[!=]=|\\.IsAbs\\s*\\(\\s*\\)|\\b(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)\\w*\\s*\\[|slices\\.Contains\\s*\\(\\s*(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)",
     "inlineIgnore": true
   }
 ];

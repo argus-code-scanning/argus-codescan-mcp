@@ -2,7 +2,9 @@
  {
   "file": "app.js",
   "code": "res.redirect(req.query.next)",
-  "rule": "js-open-redirect-express"
+  "rule": "js-open-redirect-express",
+  "confidence": "medium",
+  "guarded": false
  },
  {
   "file": "app.js",
@@ -47,7 +49,9 @@
  {
   "file": "views.py",
   "code": "return redirect(request.args.get(\"next\"))",
-  "rule": "python-open-redirect-flask"
+  "rule": "python-open-redirect-flask",
+  "confidence": "medium",
+  "guarded": false
  },
  {
   "file": "views.py",
@@ -82,7 +86,9 @@
  {
   "file": "views.py",
   "code": "return HttpResponseRedirect(request.GET[\"next\"])",
-  "rule": "python-open-redirect-django"
+  "rule": "python-open-redirect-django",
+  "confidence": "medium",
+  "guarded": false
  },
  {
   "file": "views.py",
@@ -112,7 +118,9 @@
  {
   "file": "Ctl.java",
   "code": "response.sendRedirect(request.getParameter(\"to\"));",
-  "rule": "java-open-redirect-spring"
+  "rule": "java-open-redirect-spring",
+  "confidence": "medium",
+  "guarded": false
  },
  {
   "file": "Ctl.java",
@@ -152,7 +160,9 @@
  {
   "file": "Account.cs",
   "code": "return Redirect(returnUrl);",
-  "rule": "csharp-open-redirect-aspnet"
+  "rule": "csharp-open-redirect-aspnet",
+  "confidence": "low",
+  "guarded": false
  },
  {
   "file": "Account.cs",
@@ -192,7 +202,9 @@
  {
   "file": "sessions_controller.rb",
   "code": "redirect_to params[:return_to]",
-  "rule": "ruby-open-redirect-rails"
+  "rule": "ruby-open-redirect-rails",
+  "confidence": "medium",
+  "guarded": false
  },
  {
   "file": "sessions_controller.rb",
@@ -222,7 +234,9 @@
  {
   "file": "handler.go",
   "code": "http.Redirect(w, r, r.URL.Query().Get(\"next\"), http.StatusFound)",
-  "rule": "go-open-redirect"
+  "rule": "go-open-redirect",
+  "confidence": "medium",
+  "guarded": false
  },
  {
   "file": "handler.go",
@@ -382,6 +396,81 @@
  {
   "file": "Account.cs",
   "code": "return Redirect(\"~/Home\");",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "if (req.query.next.startsWith(\"/\") && !req.query.next.startsWith(\"//\")) {\n  res.redirect(req.query.next);\n}",
+  "rule": "js-open-redirect-express",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "app.js",
+  "code": "if (ALLOWED_HOSTS.includes(new URL(req.query.next).hostname)) {\n  res.redirect(req.query.next);\n}",
+  "rule": "js-open-redirect-express",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "views.py",
+  "code": "if urlparse(request.args[\"next\"]).netloc == \"\":\n    return redirect(request.args[\"next\"])",
+  "rule": "python-open-redirect-flask",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "views.py",
+  "code": "if url_has_allowed_host_and_scheme(request.GET[\"next\"], allowed_hosts={request.get_host()}):\n    return redirect(request.GET[\"next\"])",
+  "rule": "python-open-redirect-django",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "Ctl.java",
+  "code": "if (request.getParameter(\"to\").startsWith(\"/\") && !request.getParameter(\"to\").startsWith(\"//\")) {\n    response.sendRedirect(request.getParameter(\"to\"));\n}",
+  "rule": "java-open-redirect-spring",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "Account.cs",
+  "code": "if (!Url.IsLocalUrl(returnUrl)) return BadRequest();\nreturn Redirect(returnUrl);",
+  "rule": "csharp-open-redirect-aspnet",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "if params[:return_to].start_with?(\"/\") && !params[:return_to].start_with?(\"//\")\n  redirect_to params[:return_to]\nend",
+  "rule": "ruby-open-redirect-rails",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "handler.go",
+  "code": "if strings.HasPrefix(r.URL.Query().Get(\"next\"), \"/\") && !strings.HasPrefix(r.URL.Query().Get(\"next\"), \"//\") {\n\thttp.Redirect(w, r, r.URL.Query().Get(\"next\"), http.StatusFound)\n}",
+  "rule": "go-open-redirect",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "app.js",
+  "code": "const hosts = [\"a.example\"];\nres.redirect(req.query.next);",
+  "rule": "js-open-redirect-express",
+  "confidence": "medium",
+  "guarded": false
+ },
+ {
+  "file": "views.py",
+  "code": "# only works in safe mode\nreturn redirect(request.args[\"next\"])",
+  "rule": "python-open-redirect-flask",
+  "confidence": "medium",
+  "guarded": false
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to url_from(params[:return_to]) || root_path",
   "rule": null
  }
 ]
