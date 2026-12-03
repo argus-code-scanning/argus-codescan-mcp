@@ -1,5 +1,11 @@
 # Keeps the pinned action SHAs and dependencies current. Each update is a pull request
 # that goes through CI, the supply-chain guard and review like any other.
+#
+# Minor and patch updates arrive as one grouped pull request per package, so a normal
+# week is a handful of PRs, not one per dependency. Major versions still come one per
+# pull request, because they can break things (a new Node or Python floor, a changed
+# API) and need a closer look. Comment "@dependabot ignore this major version" on one
+# to skip it.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -15,15 +21,29 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: pip
     directory: /packages/python
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # mcp 2 renames the Tool fields (inputSchema -> input_schema); moving to it
+      # needs a code change in argus/server.py, not a version bump.
+      - dependency-name: mcp
+        versions: [">=2"]
+    groups:
+      python-minor-and-patch:
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: pip
     directory: /packages/languages
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      languages-minor-and-patch:
+        update-types: ["minor", "patch"]

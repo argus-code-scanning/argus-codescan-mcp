@@ -1,0 +1,84 @@
+[
+  {
+    "name": "TypeORM generated migration: drops in up() are reported, the undo in down() is not",
+    "path": "src/database/migrations/1700000000000-Generated.ts",
+    "text": "import { MigrationInterface, QueryRunner } from 'typeorm';\n\nexport class Generated1700000000000 implements MigrationInterface {\n  public async up(queryRunner: QueryRunner): Promise<void> {\n    await queryRunner.query(`DROP INDEX \"myapp_dev\".\"uq_bookings_live_per_user\"`);\n    await queryRunner.query(`ALTER TABLE \"slots\" DROP CONSTRAINT \"chk_slots_window\"`);\n    await queryRunner.query(`ALTER TABLE \"photos\" DROP CONSTRAINT \"fk_photos_user_id\"`);\n    await queryRunner.query(`DROP INDEX \"idx_orders_customer\"`);\n    await queryRunner.query(`DROP INDEX \"UQ_8e5f2a\"`);\n    await queryRunner.query(`CREATE UNIQUE INDEX \"UQ_8e5f2a\" ON \"items\" (\"a\", \"b\")`);\n    await queryRunner.query(`ALTER TABLE \"photos\" ADD CONSTRAINT \"fk_photos_user_id\" FOREIGN KEY (\"user_id\") REFERENCES \"users\"(\"id\")`);\n    await queryRunner.query(`CREATE INDEX \"idx_orders_total\" ON \"myapp_dev\".\"orders\" (\"total\")`);\n  }\n\n  public async down(queryRunner: QueryRunner): Promise<void> {\n    await queryRunner.query(`DROP INDEX \"uq_new_thing\"`);\n    await queryRunner.query(`ALTER TABLE \"slots\" DROP CONSTRAINT \"chk_other\"`);\n  }\n}\n",
+    "expect": {
+      "migration-drops-integrity-rule": [
+        5,
+        6
+      ],
+      "migration-hardcoded-schema": [
+        5,
+        12
+      ]
+    }
+  },
+  {
+    "name": "Alembic: upgrade() drops are reported, downgrade() and a rebuilt constraint are not",
+    "path": "alembic/versions/3f2a_tighten.py",
+    "text": "from alembic import op\n\n\ndef upgrade():\n    op.drop_constraint(\"ck_orders_total_positive\", \"orders\", type_=\"check\")\n    op.drop_index(op.f(\"uq_users_email\"), table_name=\"users\", schema=\"myapp\")\n    op.drop_index(\"ix_users_name\", table_name=\"users\")\n    op.drop_constraint(\"uq_pair\", \"t\")\n    op.create_unique_constraint(\"uq_pair\", \"t\", [\"a\", \"b\"])\n\n\ndef downgrade():\n    op.drop_constraint(\"chk_other\", \"orders\", type_=\"check\")\n",
+    "expect": {
+      "migration-drops-integrity-rule": [
+        5,
+        6
+      ],
+      "migration-hardcoded-schema": [
+        6
+      ]
+    }
+  },
+  {
+    "name": "Rails up/down migration",
+    "path": "db/migrate/20240101000000_relax_products.rb",
+    "text": "class RelaxProducts < ActiveRecord::Migration[7.1]\n  def up\n    remove_check_constraint :products, name: \"price_check\"\n    remove_index :users, name: \"index_users_on_email_unique\"\n    remove_index :users, :name\n  end\n\n  def down\n    remove_check_constraint :products, name: \"chk_other\"\n  end\nend\n",
+    "expect": {
+      "migration-drops-integrity-rule": [
+        3,
+        4
+      ]
+    }
+  },
+  {
+    "name": "Knex migration with raw SQL",
+    "path": "migrations/20240101_orders.js",
+    "text": "exports.up = async function (knex) {\n  await knex.raw('ALTER TABLE orders DROP CONSTRAINT orders_total_check');\n};\n\nexports.down = async function (knex) {\n  await knex.raw('ALTER TABLE orders ADD CONSTRAINT orders_total_check CHECK (total > 0)');\n};\n",
+    "expect": {
+      "migration-drops-integrity-rule": [
+        2
+      ]
+    }
+  },
+  {
+    "name": "Plain SQL migration (Prisma / Flyway style)",
+    "path": "prisma/migrations/20240101_init/migration.sql",
+    "text": "ALTER TABLE \"orders\" DROP CONSTRAINT \"orders_total_check\";\nDROP INDEX IF EXISTS \"uq_bookings_live\";\nDROP INDEX \"idx_plain\";\nDROP INDEX \"uq_rebuilt\";\nCREATE UNIQUE INDEX \"uq_rebuilt\" ON \"bookings\" (\"slot_id\", \"user_id\");\nCREATE TABLE \"myapp_dev\".\"audit\" (id int);\n",
+    "expect": {
+      "migration-sql-drops-integrity-rule": [
+        1,
+        2
+      ],
+      "migration-hardcoded-schema": [
+        6
+      ]
+    }
+  },
+  {
+    "name": "golang-migrate down file is the undo: not reported",
+    "path": "db/migrations/000002_orders.down.sql",
+    "text": "ALTER TABLE \"orders\" DROP CONSTRAINT \"orders_total_check\";\n",
+    "expect": {}
+  },
+  {
+    "name": "Same code outside a migrations folder is not a migration",
+    "path": "src/services/maintenance.ts",
+    "text": "export async function up(q: QueryRunner) {\n  await q.query(`DROP INDEX \"myapp_dev\".\"uq_bookings_live_per_user\"`);\n}\nexport async function down(q: QueryRunner) {}\n",
+    "expect": {}
+  },
+  {
+    "name": "Safe schema handling in a migration",
+    "path": "src/migrations/1700000000001-Safe.ts",
+    "text": "export class Safe1700000000001 {\n  public async up(queryRunner: QueryRunner): Promise<void> {\n    await queryRunner.query(`CREATE INDEX \"i\" ON \"public\".\"orders\" (\"x\")`);\n    await queryRunner.query(`ALTER TABLE ${schema}.\"orders\" ADD COLUMN \"note\" text`);\n    await queryRunner.query(`UPDATE \"users\" SET \"name\" = u2.name FROM users u2 WHERE u2.id = \"users\".id`);\n    await queryRunner.query(`SELECT * FROM orders o JOIN users u ON u.id = o.user_id`);\n  }\n  public async down(queryRunner: QueryRunner): Promise<void> {}\n}\n",
+    "expect": {}
+  }
+]

@@ -17,6 +17,8 @@ export interface SharedRuleDef {
   guardedBy: string;
   /** false: an argus-ignore comment can't silence it (leaked keys). */
   inlineIgnore: boolean;
+  /** When set, only files whose relative POSIX path matches this are scanned. */
+  paths: string;
 }
 
 export const SHARED_RULES: SharedRuleDef[] = [
@@ -36,7 +38,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Pass options: res.cookie(\"session\", token, { httpOnly: true, secure: true, sameSite: \"lax\" }). Use sameSite \"strict\" when the cookie is never needed on links from other sites.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "js-cookie-httponly-disabled",
@@ -54,7 +57,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Set httpOnly: true on session and auth cookies. If the browser needs a value, send it in a separate non-sensitive cookie or response body.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "js-cookie-secure-disabled",
@@ -72,7 +76,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Set secure: true in production (behind a proxy also set app.set(\"trust proxy\", 1) for express-session). For local HTTP development, use secure: process.env.NODE_ENV === \"production\" rather than false.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "python-cookie-sensitive-no-options",
@@ -89,7 +94,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Pass the flags: response.set_cookie(\"session\", sid, secure=True, httponly=True, samesite=\"Lax\").",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "python-cookie-flag-disabled",
@@ -106,7 +112,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Use secure=True and httponly=True for session and auth cookies.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "python-session-cookie-settings-insecure",
@@ -123,7 +130,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Set SESSION_COOKIE_SECURE, SESSION_COOKIE_HTTPONLY and CSRF_COOKIE_SECURE to True in production settings. Keep any False values in a development-only settings file.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-cookie-without-httponly",
@@ -140,7 +148,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Call cookie.setHttpOnly(true) and cookie.setSecure(true) before response.addCookie, or use ResponseCookie.from(name, value).httpOnly(true).secure(true).sameSite(\"Lax\").",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-cookie-flag-disabled",
@@ -157,7 +166,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Use setHttpOnly(true) and setSecure(true) on session and auth cookies.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "spring-session-cookie-insecure",
@@ -174,7 +184,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Set server.servlet.session.cookie.secure=true and http-only=true (and same-site=lax) in production configuration.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "php-setcookie-sensitive-no-options",
@@ -191,7 +202,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Pass an options array: setcookie(\"session\", $id, [\"secure\" => true, \"httponly\" => true, \"samesite\" => \"Lax\"]).",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "php-cookie-flag-disabled",
@@ -208,7 +220,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Use \"httponly\" => true and \"secure\" => true, and session.cookie_httponly = 1, session.cookie_secure = 1 for PHP sessions.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "csharp-cookie-flag-disabled",
@@ -225,7 +238,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Use HttpOnly = true and Secure = true in CookieOptions, and CookieSecurePolicy.Always / HttpOnlyPolicy.Always in cookie policy options.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-email-in-logs",
@@ -246,7 +260,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Log a stable user id instead of the email, or mask it (j***@example.com). Use structured logging with an allowlist of fields so new PII is not logged by accident.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-in-logs",
@@ -267,7 +282,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Remove the field or log a non-identifying reference (user id, last 4 digits, a hash). Configure the logger with a field allowlist or a redaction filter for PII keys.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-print-debug",
@@ -286,7 +302,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Remove debug prints before committing; stdout usually ends up in container and CI logs. Use the application logger at debug level with PII redaction instead.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-exception-message",
@@ -307,7 +324,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Exception messages end up in logs, error trackers and API responses. Put a user id or request id in the message and keep PII out; attach details only where access is controlled.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-third-party-context",
@@ -328,7 +346,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Send only an opaque user id to third-party services. In Sentry, keep send_default_pii off and scrub fields in before_send; record the processor in your GDPR records if PII is needed.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-request-dump-in-logs",
@@ -347,7 +366,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Log the specific, non-sensitive fields you need (or the request id), never the full form/body. Request payloads routinely contain passwords, tokens and personal data.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "hipaa-phi-in-logs",
@@ -366,7 +386,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "phi",
     "fixGuidance": "",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-hardcoded-email",
@@ -395,7 +416,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Don't keep real people's email addresses in source, config or fixtures. Use example.com addresses for sample data, and load real recipients from a database or environment configuration.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-hardcoded-phone",
@@ -424,7 +446,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Remove real phone numbers from source and fixtures; use reserved fictional numbers (for example +1 202-555-0123) in sample data.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-hardcoded-ssn",
@@ -453,7 +476,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Remove the SSN everywhere it appears (including git history) and treat it as exposed. Government ID numbers must never be stored in code or fixtures.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-hardcoded-uk-nino",
@@ -482,7 +506,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Remove the National Insurance number everywhere it appears and treat it as exposed.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-hardcoded-name",
@@ -511,7 +536,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Replace real names in fixtures and seed data with obvious placeholders, or generate them (Faker) at test time.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pii-hardcoded-address",
@@ -540,7 +566,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Remove real home addresses from code and fixtures; use clearly fictional sample addresses.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "pci-pan-in-source",
@@ -569,7 +596,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pci",
     "fixGuidance": "",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "privacy-third-party-tracker",
@@ -598,7 +626,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Load trackers only after the visitor consents (a consent manager or Google Consent Mode), list them in your privacy notice with their purpose, and sign a data processing agreement with the vendor. Strictly necessary analytics can be self-hosted and anonymised instead.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "privacy-non-eu-storage-region",
@@ -627,7 +656,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "If this stores personal data of people in the EU/UK, document the transfer (adequacy decision, Standard Contractual Clauses or the EU-US Data Privacy Framework) or move it to an EU region.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "privacy-fingerprinting",
@@ -647,7 +677,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "pii",
     "fixGuidance": "Fingerprinting is tracking under GDPR/ePrivacy and needs prior consent. Use it only for fraud prevention with a documented legitimate interest, never for marketing.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "js-prototype-pollution-deep-merge",
@@ -665,7 +696,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Validate the body with a schema (zod, joi, ajv with removeAdditional) before merging, or merge into Object.create(null) / a Map. Reject the keys __proto__, constructor and prototype, and keep lodash at 4.17.21 or later.",
     "guardedBy": "[\"'`](?:__proto__|constructor|prototype)[\"'`]\\s*(?:\\]|\\)|,|===|!==|==|!=)|(?:===|!==|==|!=)\\s*[\"'`](?:__proto__|constructor|prototype)[\"'`]|Object\\.create\\(\\s*null\\s*\\)",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "js-prototype-pollution-computed-key",
@@ -683,7 +715,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Don't use request input as a property name on a plain object. Use a Map, an Object.create(null) object, or an allowlist of keys, and reject __proto__, constructor and prototype.",
     "guardedBy": "[\"'`](?:__proto__|constructor|prototype)[\"'`]\\s*(?:\\]|\\)|,|===|!==|==|!=)|(?:===|!==|==|!=)\\s*[\"'`](?:__proto__|constructor|prototype)[\"'`]|Object\\.create\\(\\s*null\\s*\\)",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "js-prototype-pollution-object-assign",
@@ -701,7 +734,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Pick the fields you expect (const { name, email } = req.body) or validate with a schema instead of copying the whole body into an existing object.",
     "guardedBy": "[\"'`](?:__proto__|constructor|prototype)[\"'`]\\s*(?:\\]|\\)|,|===|!==|==|!=)|(?:===|!==|==|!=)\\s*[\"'`](?:__proto__|constructor|prototype)[\"'`]|Object\\.create\\(\\s*null\\s*\\)",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "py-response-header-from-request",
@@ -718,7 +752,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Don't copy request input into response headers. If you must, allow only expected values (an allowlist or a strict pattern) and strip \\r and \\n.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "py-email-header-from-request",
@@ -735,7 +770,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Never let request input choose recipients or raw email headers. Send to addresses from your own data, use email.headerregistry / EmailMessage (which rejects newlines), and validate any user-supplied address with email.utils.parseaddr plus an allowlist.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "js-response-header-from-request",
@@ -753,7 +789,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Node rejects CR/LF in header values, but the request still chooses what this header says. Map input to known values instead of copying it.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "js-email-from-request",
@@ -771,7 +808,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Don't let the request choose recipients or headers: anyone can then send mail through your server. Send only to addresses from your own records (the logged-in user's email), and rate-limit contact forms.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "php-mail-header-injection",
@@ -788,7 +826,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "mail() passes extra headers through unchecked: input with \\r\\n adds Bcc: and other headers. Validate addresses with filter_var($x, FILTER_VALIDATE_EMAIL), never put input in the headers argument, or use a mailer library (Symfony Mailer, PHPMailer).",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "php-header-from-request",
@@ -805,7 +844,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Don't copy request input into response headers; allow only expected values.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-response-header-from-request",
@@ -823,7 +863,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Don't copy request input into headers or cookie values; allow only expected values and strip \\r and \\n (older servlet containers don't).",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-email-header-from-request",
@@ -841,7 +882,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Don't let request input choose recipients or headers. Send to addresses from your own records and validate any user-supplied address (InternetAddress with strict parsing).",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "content-disposition-filename-from-request",
@@ -863,7 +905,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Build the filename yourself or encode it (RFC 6266 filename*=UTF-8''...; the content-disposition npm package; urllib.parse.quote). A raw name with quotes or ; can change the header and the downloaded file.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "vibe-public-env-secret",
@@ -892,7 +935,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Anything in a NEXT_PUBLIC_ / VITE_ / REACT_APP_ / EXPO_PUBLIC_ variable is copied into the JavaScript every visitor downloads. Rename it without the prefix, use it only in server code (an API route, server action or edge function), and rotate the key now: assume it has already been copied.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "vibe-llm-key-in-browser",
@@ -912,7 +956,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Call OpenAI / Anthropic from your server (an API route or server action) and keep the key in a server-only env variable. The browser should call your endpoint, which checks the user is logged in and limits how often they can call it. Rotate the exposed key.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "vibe-supabase-service-role-key",
@@ -941,7 +986,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "The service_role key ignores Row Level Security: whoever has it can read and change every table. Rotate it in Supabase (Settings → API), keep the new one in a server-only env variable, and use the anon key with RLS policies in the app.",
     "guardedBy": "",
-    "inlineIgnore": false
+    "inlineIgnore": false,
+    "paths": ""
   },
   {
     "id": "vibe-token-in-localstorage",
@@ -961,7 +1007,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Keep session tokens in httpOnly, Secure, SameSite cookies set by your server (Supabase, NextAuth/Auth.js and Clerk can do this for you), so page scripts can't read them.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "vibe-supabase-policy-allows-all",
@@ -978,7 +1025,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "A policy of (true) means every visitor, logged in or not, can do this. Limit it to the row's owner, e.g. using (auth.uid() = user_id) with check (auth.uid() = user_id), and add \"to authenticated\".",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "vibe-supabase-policy-any-user",
@@ -995,7 +1043,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Anyone can create an account, so a signed-in check alone lets strangers write here. Tie the row to its owner: with check (auth.uid() = user_id), or to a role you grant (has_role(auth.uid(), 'admin')). If any user really may insert (a contact form, an audit log), say so in a comment and keep the columns they can set to a minimum.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "vibe-supabase-policy-reads-all",
@@ -1012,7 +1061,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Every signed-in user (or every visitor, without \"to authenticated\") can list all rows, including other customers' data. Limit reads to the owner, e.g. using (auth.uid() = user_id), or to a team the user belongs to.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "vibe-supabase-rls-disabled",
@@ -1029,7 +1079,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Supabase tables are reachable with the anon key that ships in your app. Keep RLS on (alter table ... enable row level security) and add policies for exactly who may read and write.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-sql-statement-concat",
@@ -1048,7 +1099,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-xxe",
@@ -1067,7 +1119,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Turn off DTDs on every parser: factory.setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true) (or XMLConstants.ACCESS_EXTERNAL_DTD / ACCESS_EXTERNAL_SCHEMA set to \"\" and XMLInputFactory.SUPPORT_DTD false). Otherwise an XML upload can read local files or make the server call internal URLs.",
     "guardedBy": "disallow-doctype-decl|FEATURE_SECURE_PROCESSING|ACCESS_EXTERNAL_(?:DTD|SCHEMA|STYLESHEET)|external-general-entities|IS_SUPPORTING_EXTERNAL_ENTITIES|SUPPORT_DTD|setExpandEntityReferences\\s*\\(\\s*false",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-ldap-injection",
@@ -1085,7 +1138,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-path-traversal",
@@ -1104,7 +1158,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "spring-csrf-disabled",
@@ -1122,7 +1177,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-log-injection",
@@ -1140,7 +1196,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-spel-injection",
@@ -1158,7 +1215,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "SpEL can call any Java method (T(java.lang.Runtime).getRuntime().exec(...)). Never parse user input as an expression; if you must evaluate it, use SimpleEvaluationContext .forReadOnlyDataBinding() instead of StandardEvaluationContext.",
     "guardedBy": "SimpleEvaluationContext",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-expression-language-injection",
@@ -1176,7 +1234,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Expression languages run code. Map user input to a fixed set of allowed expressions or properties instead of evaluating it.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-script-engine-eval",
@@ -1194,7 +1253,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "A script engine runs arbitrary code with the app's permissions. Don't evaluate input; if scripting is a feature, sandbox it (GraalVM Context with allowAllAccess(false)) and allow only known scripts.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-unsafe-reflection",
@@ -1212,7 +1272,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Look the name up in a fixed map of allowed classes or handlers instead of loading whatever the request names.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-jackson-default-typing",
@@ -1230,7 +1291,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "With default typing, JSON names the class to create, which leads to remote code execution through gadget classes. Use @JsonTypeInfo(use = Id.NAME) with @JsonSubTypes, or a BasicPolymorphicTypeValidator that allows only your own packages.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-xstream-unrestricted",
@@ -1248,7 +1310,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "XStream deserializes any class by default. Call xstream.addPermission(NoTypePermission.NONE) then allowTypes(...) for your own classes only.",
     "guardedBy": "allowTypes(?:ByWildcard|ByRegExp|Hierarchy)?\\s*\\(|addPermission\\s*\\(|setupDefaultSecurity",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-snakeyaml-unsafe",
@@ -1266,7 +1329,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Before SnakeYAML 2.0, new Yaml() can instantiate any class named in the document. Use new Yaml(new SafeConstructor(new LoaderOptions())) for untrusted YAML, and upgrade to 2.x.",
     "guardedBy": "SafeConstructor|LoaderOptions\\(\\)[\\s\\S]{0,200}setTagInspector",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-cipher-weak-mode",
@@ -1285,7 +1349,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Cipher.getInstance(\"AES\") means AES/ECB, which leaks patterns. Use \"AES/GCM/NoPadding\" with a fresh random 12-byte IV per message.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-static-iv",
@@ -1304,7 +1369,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Reusing an IV with the same key breaks CBC confidentiality and lets attackers forge GCM messages. Generate a random IV per message with SecureRandom and send it with the ciphertext.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "spring-cors-any-origin",
@@ -1322,7 +1388,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "List your own front-end origins (allowedOrigins(\"https://app.example.com\")). @CrossOrigin with no arguments allows every origin; with allowCredentials(true) any site can call the API as the logged-in user.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "spring-config-plaintext-secret",
@@ -1339,7 +1406,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Read it from the environment (spring.datasource.password=${DB_PASSWORD}) or a secret store (Vault, AWS Secrets Manager, Kubernetes secrets), and rotate the committed value.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-zip-slip",
@@ -1358,7 +1426,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "An entry named ../../etc/cron.d/x writes outside the target folder. Resolve and normalize the path, then check dest.normalize().startsWith(targetDir) before writing.",
     "guardedBy": "(?:getCanonicalPath|toRealPath|normalize)\\s*\\(\\s*\\)[\\s\\S]{0,120}startsWith",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "android-webview-js-bridge",
@@ -1376,7 +1445,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Any page loaded in the WebView can call the exposed methods. Load only your own HTTPS content, annotate exposed methods with @JavascriptInterface and keep them minimal.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "android-webview-file-access",
@@ -1394,7 +1464,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "With file URL access a page can read the app's private files. Keep these off and serve local content through WebViewAssetLoader.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "android-world-readable-file",
@@ -1412,7 +1483,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Other apps can read or change the file. Use MODE_PRIVATE, and a FileProvider to share specific files.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "rust-sql-format",
@@ -1429,7 +1501,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Pass values as bind parameters: sqlx::query(\"SELECT * FROM users WHERE id = $1\").bind(id), diesel's .filter(users::id.eq(id)), or rusqlite's params![id]. Never format! user input into SQL text.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "rust-command-shell",
@@ -1446,7 +1519,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Run the program directly with arguments, without a shell: Command::new(\"convert\").arg(&input).arg(&output). A shell parses ; | $( ) in the value.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "rust-jwt-validation-off",
@@ -1463,7 +1537,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Keep jsonwebtoken's default Validation (signature, exp and the algorithm you expect): decode::<Claims>(&token, &DecodingKey::from_secret(key), &Validation::new(Algorithm::HS256)).",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "rust-secret-env-fallback",
@@ -1480,7 +1555,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "A default secret means production silently runs with a key that's in the repository. Fail at startup instead: env::var(\"JWT_SECRET\").expect(\"JWT_SECRET must be set\").",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "rust-cors-permissive",
@@ -1497,7 +1573,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "List the front-end origins you serve (CorsLayer::new().allow_origin([\"https://app.example.com\".parse()?])), especially when cookies or Authorization headers are sent.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "rust-path-from-input",
@@ -1514,7 +1591,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "A name like ../../etc/passwd escapes the folder. Canonicalize the joined path and check it still starts_with the base directory, or serve files with tower_http::ServeDir / actix_files, which do that for you.",
     "guardedBy": "canonicalize\\s*\\(\\s*\\)[\\s\\S]{0,200}starts_with|starts_with\\s*\\([\\s\\S]{0,80}canonicalize|ServeDir::new|NamedFile::open|\\.components\\s*\\(\\s*\\)[\\s\\S]{0,120}ParentDir",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "rust-zip-slip",
@@ -1531,7 +1609,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Use the zip crate's file.enclosed_name() (returns None for ../ paths) or tar's entry.unpack_in(dir), which refuses paths outside the directory.",
     "guardedBy": "enclosed_name\\s*\\(|sanitized_name\\s*\\(|starts_with\\s*\\(",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "rust-unsafe-memory",
@@ -1548,7 +1627,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "These are undefined behaviour unless every invariant holds (mem::uninitialized always is). Prefer MaybeUninit, safe conversions (from_le_bytes, bytemuck::cast) and Vec::with_capacity + push; keep each unsafe block small with a SAFETY: comment.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "rust-tls-old-version",
@@ -1565,7 +1645,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "TLS 1.0 and 1.1 are deprecated and weak. Require TLS 1.2 or later (rustls only supports 1.2+ by default).",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "go-sql-concat",
@@ -1582,7 +1663,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Use placeholders and pass values separately: db.Query(\"SELECT * FROM users WHERE id = $1\", id) (? for MySQL / SQLite). Column names can't be parameters: map them from a fixed list.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "go-gorm-raw-sql",
@@ -1599,7 +1681,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Pass values as arguments: db.Where(\"name = ?\", name), db.Raw(\"... WHERE id = ?\", id). For ORDER BY, map the column from a fixed list (clause.OrderByColumn).",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "go-template-unescaped",
@@ -1616,7 +1699,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "These types tell html/template the value is already safe, so it is inserted as is. Pass plain strings and let the template escape them; sanitize rich HTML with bluemonday first if you must allow it.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "go-path-from-request",
@@ -1633,7 +1717,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "A value like ../../etc/passwd escapes the folder. Use os.OpenRoot / root.Open (Go 1.24+), or check filepath.IsLocal(name) before joining; http.FileServer(http.Dir(dir)) already does this.",
     "guardedBy": "filepath\\.IsLocal|os\\.OpenRoot|\\.OpenInRoot|securejoin\\.|filepath\\.Rel\\s*\\(|strings\\.HasPrefix\\s*\\([^)]*filepath\\.Clean|filepath\\.Clean[\\s\\S]{0,160}strings\\.HasPrefix",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "go-zip-slip",
@@ -1650,7 +1735,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Reject entries that leave the target: if !filepath.IsLocal(f.Name) { return errBadPath } before joining (Go 1.20+), or extract with os.OpenRoot.",
     "guardedBy": "filepath\\.IsLocal|strings\\.HasPrefix\\s*\\([^)]*filepath\\.Clean|filepath\\.Clean[\\s\\S]{0,160}strings\\.HasPrefix|os\\.OpenRoot|securejoin\\.",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "go-ssrf-request-url",
@@ -1667,7 +1753,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Attackers can make the server call internal services (cloud metadata at 169.254.169.254, admin APIs). Allow only known hosts, and resolve the address and block private ranges in the dialer's Control function.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "go-cors-any-origin",
@@ -1684,7 +1771,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "List the front-end origins you serve. With \"*\" plus credentials (cookies, Authorization) any site can call the API as the logged-in user.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "go-jwt-hardcoded-key",
@@ -1701,7 +1789,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Anyone with the repository can mint valid tokens. Load the key at startup from the environment or a secret manager, fail if it's missing, and rotate the committed one.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "go-secret-env-fallback",
@@ -1718,7 +1807,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "A default secret means production silently runs with a key that's in the repository. Fail at startup instead: if secret == \"\" { log.Fatal(\"JWT_SECRET must be set\") }.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "go-http-server-no-timeout",
@@ -1735,7 +1825,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "http.ListenAndServe has no timeouts, so a client sending headers slowly (Slowloris) holds a connection forever. Use &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second}.",
     "guardedBy": "ReadHeaderTimeout|ReadTimeout|http\\.TimeoutHandler",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "go-tls-old-version",
@@ -1752,7 +1843,69 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "TLS 1.0 and 1.1 are deprecated and weak. Use MinVersion: tls.VersionTLS12 (or TLS13).",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "migration-hardcoded-schema",
+    "pack": "migrations",
+    "title": "Migration hard-codes a schema name (works locally, fails or misfires elsewhere)",
+    "severity": "moderate",
+    "source": "\\b(?:INDEX|TABLE|VIEW|SEQUENCE|TYPE|FUNCTION)\\s+(?:IF\\s+(?:NOT\\s+)?EXISTS\\s+)?(?:CONCURRENTLY\\s+)?\"?(?!(?:public|pg_catalog|information_schema)\\b)[A-Za-z_]\\w*\"?\\.[\"A-Za-z_]|\\b(?:ON|REFERENCES)\\s+\"(?!(?:public|pg_catalog|information_schema)\")[A-Za-z_]\\w*\"\\.\"|\\bschema\\s*=\\s*[\"\\'](?!(?:public|pg_catalog|information_schema)[\"\\'])\\w+[\"\\']",
+    "flags": "i",
+    "languages": [
+      "typescript",
+      "javascript",
+      "python",
+      "ruby",
+      "sql"
+    ],
+    "multiline": false,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Leave the schema out (\"idx_orders_customer\", not \"myapp_dev\".\"idx_orders_customer\") so the migration runs in whatever schema the connection's search_path points at, or read it from config. Migration generators copy the schema of the database they diffed against: review the generated SQL before committing it.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": "(?:^|/)(?:migrations?|migrate)/|(?:^|/)alembic/versions/|(?:^|/)V\\d+(?:[._]\\d+)*__[^/]*\\.sql$"
+  },
+  {
+    "id": "migration-drops-integrity-rule",
+    "pack": "migrations",
+    "title": "Migration drops a unique index or CHECK constraint in its forward step",
+    "severity": "moderate",
+    "source": "(?:\\bDROP\\s+(?:INDEX|CONSTRAINT|CHECK|KEY)\\s+(?:CONCURRENTLY\\s+)?(?:IF\\s+EXISTS\\s+)?(?:[\"`]?\\w+[\"`]?\\.)?|\\bop\\.drop_(?:index|constraint)\\(\\s*(?:op\\.f\\(\\s*)?|\\bremove_(?:index|check_constraint|unique_constraint)\\b[^\\n]*?\\bname:\\s*)[\"`\\']?((?=(?:uq|uniq|unique|chk|check|ck|rel)(?:_|\\b)|[\\w$]*?_(?:uq|uniq|unique|chk|check|ck)(?:_|\\b))[A-Za-z_][\\w$]*(?![\\w$]))[\"`\\']?(?!(?:(?!(?:\\bdef\\s+(?:down|downgrade)\\b|\\b(?:down|downgrade)\\s*[(=:]))[\\s\\S])*?(?:CREATE\\s+(?:UNIQUE\\s+)?INDEX|ADD\\s+CONSTRAINT|\\bcreate_\\w+|\\badd_\\w+)[^\\n]*?\\b\\1\\b)(?=(?:(?!(?:\\bdef\\s+(?:up|upgrade)\\b|\\b(?:up|upgrade)\\s*[(=:]))[\\s\\S])*?(?:\\bdef\\s+(?:down|downgrade)\\b|\\b(?:down|downgrade)\\s*[(=:]))",
+    "flags": "i",
+    "languages": [
+      "typescript",
+      "javascript",
+      "python",
+      "ruby"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Dropping a unique index or CHECK constraint removes a data-integrity rule (no duplicate bookings, end after start, ...). If a generated migration did this because the model doesn't declare the rule, delete those lines and declare it on the model instead (TypeORM @Index({ unique: true, where }) / @Check, SQLAlchemy UniqueConstraint / CheckConstraint, Rails add_check_constraint). If the drop is intended, say why in the migration.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": "(?:^|/)(?:migrations?|migrate)/|(?:^|/)alembic/versions/|(?:^|/)V\\d+(?:[._]\\d+)*__[^/]*\\.sql$"
+  },
+  {
+    "id": "migration-sql-drops-integrity-rule",
+    "pack": "migrations",
+    "title": "SQL migration drops a unique index or CHECK constraint",
+    "severity": "moderate",
+    "source": "(?:\\bDROP\\s+(?:INDEX|CONSTRAINT|CHECK|KEY)\\s+(?:CONCURRENTLY\\s+)?(?:IF\\s+EXISTS\\s+)?(?:[\"`]?\\w+[\"`]?\\.)?|\\bop\\.drop_(?:index|constraint)\\(\\s*(?:op\\.f\\(\\s*)?|\\bremove_(?:index|check_constraint|unique_constraint)\\b[^\\n]*?\\bname:\\s*)[\"`\\']?((?=(?:uq|uniq|unique|chk|check|ck|rel)(?:_|\\b)|[\\w$]*?_(?:uq|uniq|unique|chk|check|ck)(?:_|\\b))[A-Za-z_][\\w$]*(?![\\w$]))[\"`\\']?(?![\\s\\S]*?(?:CREATE\\s+(?:UNIQUE\\s+)?INDEX|ADD\\s+CONSTRAINT|\\bcreate_\\w+|\\badd_\\w+)[^\\n]*?\\b\\1\\b)",
+    "flags": "i",
+    "languages": [
+      "sql"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Dropping a unique index or CHECK constraint removes a data-integrity rule. If it was generated because the schema model doesn't declare the rule, remove the drop and declare it there. If it's intended, say why in a comment next to the statement.",
+    "guardedBy": "migrate:down|\\+goose\\s+down",
+    "inlineIgnore": true,
+    "paths": "^(?!.*(?:[./]down\\.sql|(?:^|/)U\\d+(?:[._]\\d+)*__[^/]*\\.sql)$)(?:.*/)?(?:(?:migrations?|migrate)/|V\\d+(?:[._]\\d+)*__[^/]*\\.sql$)"
   },
   {
     "id": "py-tls-verify-disabled",
@@ -1769,7 +1922,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Remove verify=False. For an internal CA, pass its bundle instead, for example verify=\"/etc/ssl/certs/internal-ca.pem\" or verify=os.environ[\"CA_BUNDLE\"], or set REQUESTS_CA_BUNDLE / SSL_CERT_FILE.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "py-ssl-unverified-context",
@@ -1786,7 +1940,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Use ssl.create_default_context(), which checks the certificate and hostname. For an internal CA, load it with context.load_verify_locations(cafile=...) instead of turning checks off.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "js-tls-reject-unauthorized-off",
@@ -1804,7 +1959,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Keep rejectUnauthorized at its default (true). For an internal or self-signed CA, pass it with the ca option (https.Agent({ ca })) or NODE_EXTRA_CA_CERTS instead of turning checks off.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-trust-all-hostnames",
@@ -1822,7 +1978,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Use the default hostname verifier and trust store. For an internal CA, build an SSLContext that trusts that CA (KeyStore + TrustManagerFactory, or SSLContextBuilder.loadTrustMaterial with the CA's keystore) instead of trusting everything.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "java-trust-all-manager",
@@ -1840,7 +1997,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "An empty checkServerTrusted accepts any certificate, and a verify() that returns true accepts any host. Use the platform's default TrustManager and HostnameVerifier; for an internal CA, load it into a KeyStore and build the TrustManagerFactory from that.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "csharp-tls-validation-off",
@@ -1857,7 +2015,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Remove the callback so .NET validates the certificate. For an internal CA, install it in the machine trust store, or check the chain against that CA in the callback instead of returning true.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "php-tls-verify-disabled",
@@ -1874,7 +2033,8 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Keep CURLOPT_SSL_VERIFYPEER true and CURLOPT_SSL_VERIFYHOST 2 (Guzzle: verify true, stream context: verify_peer true). For an internal CA, point CURLOPT_CAINFO, Guzzle's verify option or the cafile context option at its bundle.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   },
   {
     "id": "ruby-tls-verify-none",
@@ -1891,6 +2051,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "classification": "unset",
     "fixGuidance": "Use OpenSSL::SSL::VERIFY_PEER (the default). For an internal CA, set ca_file / cert_store (Faraday: ssl: { ca_file: ... }) instead of turning verification off.",
     "guardedBy": "",
-    "inlineIgnore": true
+    "inlineIgnore": true,
+    "paths": ""
   }
 ];
