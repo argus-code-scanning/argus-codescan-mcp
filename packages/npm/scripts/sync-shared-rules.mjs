@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import yaml from "js-yaml";
+import { load as loadYaml } from "js-yaml"; // named export: js-yaml 5 has no default export
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RULES_DIR = join(here, "..", "..", "languages", "src", "argus_languages", "bundled_rules");
@@ -74,7 +74,7 @@ function toRule(pack, r) {
 
 export function generate() {
   const rules = PACKS.flatMap((pack) => {
-    const data = yaml.load(readFileSync(join(RULES_DIR, `${pack}.yaml`), "utf8")) ?? [];
+    const data = loadYaml(readFileSync(join(RULES_DIR, `${pack}.yaml`), "utf8")) ?? [];
     return data.map((r) => toRule(pack, r));
   });
   return [
