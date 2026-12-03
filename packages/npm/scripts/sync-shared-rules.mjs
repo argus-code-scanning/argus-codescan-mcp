@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import yaml from "js-yaml";
+import { load as loadYaml } from "js-yaml"; // named export: js-yaml 5 has no default export
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RULES_DIR = join(here, "..", "..", "languages", "src", "argus_languages", "bundled_rules");
@@ -27,6 +27,7 @@ export const PACKS = [
   "java",
   "rust",
   "go",
+  "migrations",
 ];
 
 // YAML language names -> argus-native language names. Rules without `languages` run on
@@ -55,6 +56,8 @@ function toRule(pack, r) {
   const guardedBy = r.guarded_by ? String(r.guarded_by) : "";
   if (guardedBy) checkSource(pack, r.id, guardedBy, flags);
   const languages = r.languages ? r.languages.map((l) => LANGS[l]).filter(Boolean) : DEFAULT_LANGS;
+  const paths = r.paths ? String(r.paths) : "";
+  if (paths) checkSource(pack, r.id, paths, "");
   return {
     id: r.id,
     pack,
@@ -69,12 +72,13 @@ function toRule(pack, r) {
     fixGuidance: String(r.fix_guidance ?? "").trim(),
     guardedBy,
     inlineIgnore: r.inline_ignore !== false,
+    paths,
   };
 }
 
 export function generate() {
   const rules = PACKS.flatMap((pack) => {
-    const data = yaml.load(readFileSync(join(RULES_DIR, `${pack}.yaml`), "utf8")) ?? [];
+    const data = loadYaml(readFileSync(join(RULES_DIR, `${pack}.yaml`), "utf8")) ?? [];
     return data.map((r) => toRule(pack, r));
   });
   return [
@@ -97,6 +101,8 @@ export function generate() {
     "  guardedBy: string;",
     "  /** false: an argus-ignore comment can't silence it (leaked keys). */",
     "  inlineIgnore: boolean;",
+    "  /** When set, only files whose relative POSIX path matches this are scanned. */",
+    "  paths: string;",
     "}",
     "",
     `export const SHARED_RULES: SharedRuleDef[] = ${JSON.stringify(rules, null, 2)};`,

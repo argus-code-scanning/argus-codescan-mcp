@@ -4,7 +4,7 @@
  */
 
 import { closeSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import {
   IGNORE_HINT,
   type IgnoreMarker,
@@ -86,6 +86,8 @@ export interface Rule {
   guardedBy?: RegExp;
   /** false: an argus-ignore comment can't silence it (leaked keys). Default true. */
   inlineIgnore?: boolean;
+  /** Only files whose relative POSIX path matches this are scanned (e.g. migrations). */
+  paths?: RegExp;
 }
 
 /** Rules generated from the argus-languages YAML packs (same ids as argus-scan). */
@@ -101,6 +103,7 @@ export function sharedRules(...packs: string[]): Rule[] {
     fix: r.fixGuidance || undefined,
     guardedBy: r.guardedBy ? new RegExp(r.guardedBy, r.flags) : undefined,
     inlineIgnore: r.inlineIgnore,
+    paths: r.paths ? new RegExp(r.paths) : undefined,
   }));
 }
 
@@ -581,6 +584,7 @@ const CONFIG_LANGUAGES = new Set(["spring-config", "html", "vue", "sql"]);
 // copy of a rule with the same id (java-xxe, spring-csrf-disabled…), the shared version wins.
 const SHARED_DEFAULT_RULES = sharedRules(
   "cookies", "pii", "prototype-pollution", "header-injection", "vibe", "java", "rust", "go",
+  "migrations",
 );
 const SHARED_IDS = new Set(SHARED_DEFAULT_RULES.map((r) => r.id));
 const DEFAULT_RULES: Rule[] = [...RULES.filter((r) => !SHARED_IDS.has(r.id)), ...SHARED_DEFAULT_RULES];
@@ -672,6 +676,7 @@ export async function runNativeSast(
 
     for (const rule of rules) {
       if (rule.languages ? !rule.languages.includes(lang) : CONFIG_LANGUAGES.has(lang)) continue;
+      if (rule.paths && !rule.paths.test(rel.split(sep).join("/"))) continue;
 
       const matchedLines = new Set<number>();
       if (rule.multiline) {
