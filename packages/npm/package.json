@@ -63,7 +63,7 @@
   "dependencies": {
     "eslint": "^9.0.0",
     "eslint-plugin-security": "^4.2.1",
-    "execa": "^9.0.0",
+    "execa": "^10.2.1",
     "which": "^4.0.0"
   },
   "devDependencies": {
