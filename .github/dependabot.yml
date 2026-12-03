@@ -21,10 +21,6 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    ignore:
-      # which 7 needs Node 22.22+; argus-codescan supports Node 20+ (engines).
-      - dependency-name: which
-        versions: [">=7"]
     groups:
       npm-minor-and-patch:
         update-types: ["minor", "patch"]
