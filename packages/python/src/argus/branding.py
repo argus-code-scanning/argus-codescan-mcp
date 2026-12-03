@@ -33,5 +33,5 @@ def server_branding() -> dict[str, Any]:
     if "website_url" in fields:
         extras["website_url"] = WEBSITE_URL
     if "icons" in fields and hasattr(types, "Icon"):
-        extras["icons"] = [types.Icon(src=ICON_DATA_URI, mimeType="image/svg+xml", sizes=["any"])]
+        extras["icons"] = [types.Icon(src=ICON_DATA_URI, mime_type="image/svg+xml", sizes=["any"])]
     return extras
