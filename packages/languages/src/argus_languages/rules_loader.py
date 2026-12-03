@@ -42,6 +42,7 @@ RULE_FILES = (
     "header-injection.yaml",
     "xpath.yaml",
     "migrations.yaml",
+    "tls.yaml",
     "agent-rules.yaml",
     "shell.yaml",
     "powershell.yaml",
