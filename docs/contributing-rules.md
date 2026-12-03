@@ -48,6 +48,7 @@ A rule typically contains the following fields:
 * **`exclude_languages`**: Optional. Languages a rule without `languages` should skip, for example when a language-specific pack covers the case more precisely (`weak-crypto` skips `php` because `php.yaml` flags password hashing and weak ciphers instead).
 * **`classification`**: Optional data classification for findings (`pii`, `phi`, `pci`, `confidential`, `public`). Defaults to `unset`.
 * **`fix_guidance`**: Optional. One or two sentences telling the developer how to fix the issue; shown in reports as the finding's fix guidance. Use a YAML folded block (`>-`) for longer text.
+* **`paths`**: Optional. A regular expression matched against the file's path relative to the scan root, written with `/` separators on every OS. Only matching files are scanned, for rules that only make sense in one kind of file, such as `migrations.yaml`, which only runs on migration folders (`(?:^|/)(?:migrations?|migrate)/`). Use syntax that works in both Python and JavaScript, because the npm package uses the same rules.
 
 Config file types (`composer`, `dotenv-production`, `dotenv-example`) only receive rules that list them in `languages`; rules without `languages` are not applied to them.
 

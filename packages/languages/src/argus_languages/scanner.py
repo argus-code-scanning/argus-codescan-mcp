@@ -134,7 +134,7 @@ def _scan_content(
         pending = None
 
     for rule in rules:
-        if not _rule_applies(rule, language):
+        if not _rule_applies(rule, language) or not rule.applies_to_path(relative):
             continue
 
         skip_docs = docstrings if rule.allow_inline_ignore else set()

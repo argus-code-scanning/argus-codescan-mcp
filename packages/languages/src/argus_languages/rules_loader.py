@@ -41,6 +41,7 @@ RULE_FILES = (
     "ssti.yaml",
     "header-injection.yaml",
     "xpath.yaml",
+    "migrations.yaml",
     "agent-rules.yaml",
     "shell.yaml",
     "powershell.yaml",
@@ -68,6 +69,12 @@ class LoadedRule:
     # When this matches anywhere in the file (e.g. a __proto__ key check), findings of the rule
     # are reported with low confidence: shown, but not failing --fail-on by default.
     guarded_by: re.Pattern[str] | None = None
+    # Only files whose path (POSIX, relative to the scan root) matches this are scanned,
+    # e.g. migration folders. None means every file of the rule's languages.
+    paths: re.Pattern[str] | None = None
+
+    def applies_to_path(self, relative: str) -> bool:
+        return self.paths is None or bool(self.paths.search(relative.replace("\\", "/")))
 
 
 CONFIDENCE_LEVELS = ("high", "medium", "low")
@@ -121,6 +128,7 @@ def _parse_yaml_rules(data: Any, source: str = "") -> list[LoadedRule]:
                 ),
                 allow_inline_ignore=False if hostile else bool(item.get("inline_ignore", True)),
                 multiline=bool(item.get("multiline", False)),
+                paths=re.compile(str(item["paths"])) if item.get("paths") else None,
                 guarded_by=(
                     _compile_pattern(str(item["guarded_by"]), item.get("flags"))
                     if item.get("guarded_by")
