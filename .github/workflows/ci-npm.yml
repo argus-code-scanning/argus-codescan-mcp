@@ -19,6 +19,7 @@ on:
       - 'packages/languages/src/argus_languages/bundled_rules/java.yaml'
       - 'packages/languages/src/argus_languages/bundled_rules/rust.yaml'
       - 'packages/languages/src/argus_languages/bundled_rules/go.yaml'
+      - 'packages/languages/src/argus_languages/bundled_rules/migrations.yaml'
   pull_request:
     branches: [main, dev]
     paths:
@@ -36,6 +37,7 @@ on:
       - 'packages/languages/src/argus_languages/bundled_rules/java.yaml'
       - 'packages/languages/src/argus_languages/bundled_rules/rust.yaml'
       - 'packages/languages/src/argus_languages/bundled_rules/go.yaml'
+      - 'packages/languages/src/argus_languages/bundled_rules/migrations.yaml'
 
 defaults:
   run:
