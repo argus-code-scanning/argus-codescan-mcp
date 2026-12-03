@@ -1,0 +1,57 @@
+# Risky database migrations (#321). ORMs generate migrations by diffing the models against a
+# developer's local database, and two mistakes slip through review:
+#  - a schema name from that machine hard-coded into the SQL ("myapp_dev"."idx_..."), which
+#    fails in CI and production, or runs against the wrong schema if one of that name exists;
+#  - dropping a unique index or CHECK constraint the ORM can't see (they're often written by
+#    hand in an earlier migration), which silently removes a data-integrity rule.
+#
+# `paths` limits every rule to migration files. A drop is only reported in the forward step:
+# in code migrations it must come before a down()/downgrade() with no up()/upgrade() in
+# between, so the normal undo in down() is never flagged. A drop that the same up() re-creates
+# under the same name (a rebuild) is not reported either. Unique indexes and CHECK constraints
+# are recognised by name (uq_ / unique / chk_ / check / ck_, TypeORM's UQ_ / REL_ / CHK_, and
+# Postgres's *_check), so a unique index with an unrelated name is not caught.
+# Shared with argus-codescan (packages/npm/scripts/sync-shared-rules.mjs).
+
+- id: migration-hardcoded-schema
+  title: Migration hard-codes a schema name (works locally, fails or misfires elsewhere)
+  severity: medium
+  pattern: '\b(?:INDEX|TABLE|VIEW|SEQUENCE|TYPE|FUNCTION)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?(?:CONCURRENTLY\s+)?"?(?!(?:public|pg_catalog|information_schema)\b)[A-Za-z_]\w*"?\.["A-Za-z_]|\b(?:ON|REFERENCES)\s+"(?!(?:public|pg_catalog|information_schema)")[A-Za-z_]\w*"\."|\bschema\s*=\s*["\''](?!(?:public|pg_catalog|information_schema)["\''])\w+["\'']'
+  flags: [i]
+  languages: [typescript, javascript, python, ruby, sql]
+  paths: '(?:^|/)(?:migrations?|migrate)/|(?:^|/)alembic/versions/|(?:^|/)V\d+(?:[._]\d+)*__[^/]*\.sql$'
+  fix_guidance: >-
+    Leave the schema out ("idx_orders_customer", not "myapp_dev"."idx_orders_customer") so the
+    migration runs in whatever schema the connection's search_path points at, or read it from
+    config. Migration generators copy the schema of the database they diffed against: review
+    the generated SQL before committing it.
+
+- id: migration-drops-integrity-rule
+  title: Migration drops a unique index or CHECK constraint in its forward step
+  severity: medium
+  pattern: '(?:\bDROP\s+(?:INDEX|CONSTRAINT|CHECK|KEY)\s+(?:CONCURRENTLY\s+)?(?:IF\s+EXISTS\s+)?(?:["`]?\w+["`]?\.)?|\bop\.drop_(?:index|constraint)\(\s*(?:op\.f\(\s*)?|\bremove_(?:index|check_constraint|unique_constraint)\b[^\n]*?\bname:\s*)["`\'']?((?=(?:uq|uniq|unique|chk|check|ck|rel)(?:_|\b)|[\w$]*?_(?:uq|uniq|unique|chk|check|ck)(?:_|\b))[A-Za-z_][\w$]*(?![\w$]))["`\'']?(?!(?:(?!(?:\bdef\s+(?:down|downgrade)\b|\b(?:down|downgrade)\s*[(=:]))[\s\S])*?(?:CREATE\s+(?:UNIQUE\s+)?INDEX|ADD\s+CONSTRAINT|\bcreate_\w+|\badd_\w+)[^\n]*?\b\1\b)(?=(?:(?!(?:\bdef\s+(?:up|upgrade)\b|\b(?:up|upgrade)\s*[(=:]))[\s\S])*?(?:\bdef\s+(?:down|downgrade)\b|\b(?:down|downgrade)\s*[(=:]))'
+  flags: [i]
+  multiline: true
+  languages: [typescript, javascript, python, ruby]
+  paths: '(?:^|/)(?:migrations?|migrate)/|(?:^|/)alembic/versions/|(?:^|/)V\d+(?:[._]\d+)*__[^/]*\.sql$'
+  fix_guidance: >-
+    Dropping a unique index or CHECK constraint removes a data-integrity rule (no duplicate
+    bookings, end after start, ...). If a generated migration did this because the model doesn't
+    declare the rule, delete those lines and declare it on the model instead (TypeORM
+    @Index({ unique: true, where }) / @Check, SQLAlchemy UniqueConstraint / CheckConstraint,
+    Rails add_check_constraint). If the drop is intended, say why in the migration.
+
+- id: migration-sql-drops-integrity-rule
+  title: SQL migration drops a unique index or CHECK constraint
+  severity: medium
+  pattern: '(?:\bDROP\s+(?:INDEX|CONSTRAINT|CHECK|KEY)\s+(?:CONCURRENTLY\s+)?(?:IF\s+EXISTS\s+)?(?:["`]?\w+["`]?\.)?|\bop\.drop_(?:index|constraint)\(\s*(?:op\.f\(\s*)?|\bremove_(?:index|check_constraint|unique_constraint)\b[^\n]*?\bname:\s*)["`\'']?((?=(?:uq|uniq|unique|chk|check|ck|rel)(?:_|\b)|[\w$]*?_(?:uq|uniq|unique|chk|check|ck)(?:_|\b))[A-Za-z_][\w$]*(?![\w$]))["`\'']?(?![\s\S]*?(?:CREATE\s+(?:UNIQUE\s+)?INDEX|ADD\s+CONSTRAINT|\bcreate_\w+|\badd_\w+)[^\n]*?\b\1\b)'
+  flags: [i]
+  multiline: true
+  languages: [sql]
+  paths: '^(?!.*(?:[./]down\.sql|(?:^|/)U\d+(?:[._]\d+)*__[^/]*\.sql)$)(?:.*/)?(?:(?:migrations?|migrate)/|V\d+(?:[._]\d+)*__[^/]*\.sql$)'
+  # Single-file up/down formats (dbmate, goose) keep the undo in the same file.
+  guarded_by: 'migrate:down|\+goose\s+down'
+  fix_guidance: >-
+    Dropping a unique index or CHECK constraint removes a data-integrity rule. If it was
+    generated because the schema model doesn't declare the rule, remove the drop and declare it
+    there. If it's intended, say why in a comment next to the statement.
