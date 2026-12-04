@@ -40,6 +40,11 @@ jobs:
           path: pr
           fetch-depth: 0
           persist-credentials: false
+          # checkout v7 refuses fork code under pull_request_target unless told otherwise.
+          # Safe here: the files are only read by main's guard script, never installed or
+          # run, the token is read-only, no secrets are used, and the PR's .argus.yml is
+          # ignored. Don't add a step that runs anything from pr/.
+          allow-unsafe-pr-checkout: true
 
       - name: Fetch the base commit
         env:
