@@ -15,9 +15,8 @@ from typing import Any
 import mcp.server.stdio
 import mcp.types as types
 from mcp.server import NotificationOptions, Server
-from mcp.server.lowlevel.helper_types import ReadResourceContents
+from mcp.server.lowlevel.server import ServerRequestContext
 from mcp.server.models import InitializationOptions
-from pydantic import AnyUrl
 
 from argus.cloud_upload import ScanTimer, upload_scan_report
 from argus.models import AggregatedReport
@@ -74,37 +73,33 @@ from argus.utils import collect_scan_results, format_markdown_report, is_tool_av
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-server = Server("argus-scan")
-
-
 # ---------------------------------------------------------------------------
 # Tool definitions
 # ---------------------------------------------------------------------------
 
 
-@server.list_resources()
 async def list_resources() -> list[types.Resource]:
     """Advertise static documentation resources without scanning the filesystem."""
     return [
         types.Resource(
-            uri=AnyUrl(uri),
+            uri=uri,
             name=name,
             description=description,
-            mimeType="application/json",
+            mime_type="application/json",
         )
         for uri, name, description in RESOURCE_DEFINITIONS
     ]
 
 
-@server.read_resource()
-async def read_resource(uri: AnyUrl) -> list[ReadResourceContents]:
+async def read_resource(uri: str) -> list[types.TextResourceContents]:
     """Read a documented Argus resource, rejecting unrecognised URIs."""
     return [
-        ReadResourceContents(content=read_resource_json(str(uri)), mime_type="application/json")
+        types.TextResourceContents(
+            uri=uri, text=read_resource_json(uri), mime_type="application/json"
+        )
     ]
 
 
-@server.list_tools()  # type: ignore[attr-defined]
 async def list_tools() -> list[types.Tool]:
     return [
         types.Tool(
@@ -115,7 +110,7 @@ async def list_tools() -> list[types.Tool]:
                 "hardcoded credentials, and more. Supports Python (Bandit, Semgrep), "
                 "JavaScript/TypeScript (ESLint security), and all languages via Semgrep."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -155,7 +150,7 @@ async def list_tools() -> list[types.Tool]:
                 "Uses OWASP ZAP (via Docker or local install) and Nikto. "
                 "The target URL must be a running application."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target_url": {
@@ -185,7 +180,7 @@ async def list_tools() -> list[types.Tool]:
                 "pip-audit, npm audit (runtime vs dev), govulncheck (call-graph reachability) "
                 "and composer audit."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -222,7 +217,7 @@ async def list_tools() -> list[types.Tool]:
                 "Scan source code for leaked secrets, API keys, passwords, tokens, and credentials. "
                 "Uses Gitleaks, detect-secrets, and TruffleHog. Works on both git repos and plain directories."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -253,7 +248,7 @@ async def list_tools() -> list[types.Tool]:
                 "Supports Terraform, CloudFormation, Kubernetes, Dockerfile, Helm, Ansible, and ARM templates. "
                 "Uses Checkov, Trivy config scan, and Terrascan."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -287,7 +282,7 @@ async def list_tools() -> list[types.Tool]:
                 "Scan a container image for OS package vulnerabilities, CVEs, and misconfigurations. "
                 "Uses Trivy image scan. Supports Docker Hub images, local images, and registry images."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "image": {
@@ -311,7 +306,7 @@ async def list_tools() -> list[types.Tool]:
                 "overly permissive IAM policies, missing logging, insecure security group rules, "
                 "and hardcoded secrets. Uses tfsec, tflint, terraform validate, KICS, and Checkov."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -344,7 +339,7 @@ async def list_tools() -> list[types.Tool]:
                 "off, curl | sh, unpinned Galaxy roles. Built-in checks always run (nothing to "
                 "install); ansible-lint, KICS and Checkov are added when installed."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -381,7 +376,7 @@ async def list_tools() -> list[types.Tool]:
                 "(pickle, torch.load, joblib), hardcoded LLM API keys, trust_remote_code, prompt injection "
                 "patterns, and insecure model serving. Built-in rules — no extra tools required."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -411,7 +406,7 @@ async def list_tools() -> list[types.Tool]:
                 "(needs ARGUS_ABUSECH_AUTH_KEY, free) and a local .argus/iocs.txt. Matching is "
                 "local; repository content is never uploaded."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -441,7 +436,7 @@ async def list_tools() -> list[types.Tool]:
                 "BAT/CMD droppers, PHP/JSP web shells, persistence (Run keys, schtasks), "
                 "and LOLBin abuse (mshta, regsvr32). Built-in static rules — not antivirus."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -479,7 +474,7 @@ async def list_tools() -> list[types.Tool]:
                 "client to assess as malicious, suspicious, or benign. Never executes files or "
                 "calls a model."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -506,7 +501,7 @@ async def list_tools() -> list[types.Tool]:
                 "monitoring tools, fingerprinting, and storage in non-EU regions. Built-in. "
                 "This finds code patterns, not legal compliance: say so in your summary."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -538,7 +533,7 @@ async def list_tools() -> list[types.Tool]:
                 "values masked. Built-in, nothing to install. Use it before someone launches an "
                 "app; then fix the items from the top, and never echo key values back."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -570,7 +565,7 @@ async def list_tools() -> list[types.Tool]:
                 "test for login or checkout. Each item comes with a prompt that writes the "
                 "tests. CLI: argus unit-test ."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {"type": "string", "description": "Path to the project directory"},
@@ -592,7 +587,7 @@ async def list_tools() -> list[types.Tool]:
                 "Luhn-valid card numbers. Example/test values are ignored. Built-in rules. "
                 "Don't repeat the personal data itself in your summary."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -622,7 +617,7 @@ async def list_tools() -> list[types.Tool]:
                 "numbers hardcoded in source, and card data sent over non-TLS http:// URLs."
                 " Built-in static rules — not a QSA assessment."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -660,7 +655,7 @@ async def list_tools() -> list[types.Tool]:
                 "wants a fast review of their working-tree diff before commit or push. "
                 "Does not post PR comments and does not modify files."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -707,7 +702,7 @@ async def list_tools() -> list[types.Tool]:
                 "directory. Optionally include DAST if a URL is provided. "
                 "Returns an aggregated report with findings from all tools."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -743,7 +738,7 @@ async def list_tools() -> list[types.Tool]:
                 "Check which security scanning tools are installed and available on the system. "
                 "Returns availability status and installation instructions for any missing tools."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {},
             },
@@ -756,7 +751,7 @@ async def list_tools() -> list[types.Tool]:
                 "checklists. Optional snippet text comes from the caller; no files are read, "
                 "no fixes are applied and no external services are called."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "finding": {
@@ -800,7 +795,7 @@ async def list_tools() -> list[types.Tool]:
                 "Retrieve a formatted security report from a previous scan result JSON. "
                 "Converts raw JSON scan data into a readable Markdown report."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "scan_result_json": {
@@ -824,7 +819,7 @@ async def list_tools() -> list[types.Tool]:
                 "by scan type, scanner and rule, and prioritise groups by severity. "
                 "Does not run scanners, modify files or call external services."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "scan_result_json": {
@@ -841,7 +836,7 @@ async def list_tools() -> list[types.Tool]:
                 "Compare two scan JSON reports (baseline vs current) and return new, fixed, "
                 "and unchanged findings. Use for CI baseline diff or PR-only new findings."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "baseline_json": {
@@ -871,7 +866,7 @@ async def list_tools() -> list[types.Tool]:
                 "Set apply=false (default) to return fix guidance only; "
                 "set apply=true only after the user confirms they want an automated fix."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {
@@ -934,7 +929,7 @@ async def list_tools() -> list[types.Tool]:
                 "stable tags, only the most severe findings can be kept, and fields such as raw "
                 "tool output are dropped. Line numbers, rule ids and severities are kept."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "scan_result_json": {
@@ -971,7 +966,7 @@ async def list_tools() -> list[types.Tool]:
                 "changed since the preview, nothing is written. Findings without an automated fix "
                 "(secrets, dependencies, most code findings) are left out."
             ),
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "target": {"type": "string", "description": "Project root or scan target path"},
@@ -1008,7 +1003,6 @@ async def list_tools() -> list[types.Tool]:
 # ---------------------------------------------------------------------------
 
 
-@server.call_tool()  # type: ignore[attr-defined]
 async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextContent]:
     """Dispatch tool calls to the appropriate scanner."""
     try:
@@ -1071,6 +1065,54 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
     except Exception as exc:
         logger.exception("Error in tool %s", name)
         return [types.TextContent(type="text", text=f"Error running {name}: {exc}")]
+
+
+# ---------------------------------------------------------------------------
+# Server wiring (mcp SDK v2 registers handlers on the constructor)
+# ---------------------------------------------------------------------------
+
+
+async def _on_list_tools(
+    ctx: ServerRequestContext[Any], params: types.PaginatedRequestParams | None
+) -> types.ListToolsResult:
+    return types.ListToolsResult(tools=await list_tools())
+
+
+async def _on_call_tool(
+    ctx: ServerRequestContext[Any], params: types.CallToolRequestParams
+) -> types.CallToolResult:
+    content: list[
+        types.TextContent
+        | types.ImageContent
+        | types.AudioContent
+        | types.ResourceLink
+        | types.EmbeddedResource
+    ] = [*await call_tool(params.name, params.arguments or {})]
+    return types.CallToolResult(content=content)
+
+
+async def _on_list_resources(
+    ctx: ServerRequestContext[Any], params: types.PaginatedRequestParams | None
+) -> types.ListResourcesResult:
+    return types.ListResourcesResult(resources=await list_resources())
+
+
+async def _on_read_resource(
+    ctx: ServerRequestContext[Any], params: types.ReadResourceRequestParams
+) -> types.ReadResourceResult:
+    contents: list[types.TextResourceContents | types.BlobResourceContents] = [
+        *await read_resource(params.uri)
+    ]
+    return types.ReadResourceResult(contents=contents)
+
+
+server = Server(
+    "argus-scan",
+    on_list_tools=_on_list_tools,
+    on_call_tool=_on_call_tool,
+    on_list_resources=_on_list_resources,
+    on_read_resource=_on_read_resource,
+)
 
 
 # ---------------------------------------------------------------------------

@@ -170,16 +170,16 @@ async def test_mcp_server_initializes_lists_tools_and_runs_one(tmp_path: Path) -
     params = StdioServerParameters(command=sys.executable, args=["-m", "argus.server"])
     async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
         init = await session.initialize()
-        assert init.serverInfo.name == "argus-scan"
+        assert init.server_info.name == "argus-scan"
         assert init.capabilities.tools is not None
 
         names = {t.name for t in (await session.list_tools()).tools}
         assert {"scan_all", "scan_sast", "apply_fix", "check_tools"} <= names
 
         tools = await session.call_tool("check_tools", {})
-        assert not tools.isError
+        assert not tools.is_error
         assert "Security Tool Availability" in tools.content[0].text
 
         ml = await session.call_tool("scan_ml", {"target": str(tmp_path)})
-        assert not ml.isError
+        assert not ml.is_error
         assert "torch.load" in ml.content[0].text or "pickle" in ml.content[0].text.lower()
