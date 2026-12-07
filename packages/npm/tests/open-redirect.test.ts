@@ -19,10 +19,11 @@ afterEach(async () => {
 });
 
 const OPEN_REDIRECT = new Set(["csharp-open-redirect-aspnet", "go-open-redirect", "java-open-redirect-spring", "js-open-redirect-express", "python-open-redirect-django", "python-open-redirect-flask", "ruby-open-redirect-rails"]);
-// Same cases as argus-languages, kept as JSON so the samples don't trip Argus's own scan.
+// The same file argus-languages tests read, so there is one list of cases to keep. It is JSON
+// so the samples don't trip Argus's own scan.
 // A case may also say which confidence to expect, and whether a guard in the file lowered it.
 const CASES: { file: string; code: string; rule: string | null; confidence?: string; guarded?: boolean }[] = JSON.parse(
-  readFileSync(new URL("./fixtures/open_redirect_samples.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../../languages/tests/fixtures/open_redirect_samples.json", import.meta.url), "utf8"),
 );
 const GUARD_NOTE = "the file has a guard for this";
 

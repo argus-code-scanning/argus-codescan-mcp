@@ -1,7 +1,7 @@
 """Open redirect rules (#196): request-controlled redirect destinations flagged, safe ones quiet.
 
-The cases live in fixtures/open_redirect_samples.json (the npm scanner's test uses the same
-cases) so the samples don't trip Argus's own scan of this repository. A case may also say
+The cases live in fixtures/open_redirect_samples.json (the npm scanner's test reads this same
+file) so the samples don't trip Argus's own scan of this repository. A case may also say
 which confidence to expect, and whether a guard in the file should have lowered it.
 """
 
