@@ -29,6 +29,7 @@ export const PACKS = [
   "go",
   "migrations",
   "tls",
+  "open-redirect",
 ];
 
 // YAML language names -> argus-native language names. Rules without `languages` run on
@@ -37,7 +38,7 @@ const LANGS = {
   python: "python", javascript: "javascript", typescript: "typescript", java: "java",
   kotlin: "kotlin", go: "go", php: "php", ruby: "ruby", csharp: "csharp",
   "spring-config": "spring-config", html: "html", vue: "vue", sql: "sql",
-  rust: "rust", scala: "scala",
+  rust: "rust", scala: "scala", jsp: "jsp",
 };
 const DEFAULT_LANGS = ["javascript", "typescript", "python", "java", "kotlin", "scala", "go", "rust", "php", "ruby", "csharp", "html", "vue"];
 const SEVERITY = { critical: "critical", high: "high", medium: "moderate", moderate: "moderate", low: "low", info: "info" };

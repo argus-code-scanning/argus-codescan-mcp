@@ -2053,5 +2053,134 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "guardedBy": "",
     "inlineIgnore": true,
     "paths": ""
+  },
+  {
+    "id": "js-open-redirect-express",
+    "pack": "open-redirect",
+    "title": "Open redirect — Express redirects to a request value (query, body, params, headers)",
+    "severity": "moderate",
+    "source": "\\bres(?:ponse)?\\.redirect\\s*\\(\\s*(?:\\d{3}\\s*,\\s*)?[^,()\\[\\n]*\\breq(?:uest)?\\.(?:query|body|params|headers|cookies)\\b|\\bres(?:ponse)?\\.(?:setHeader|set|header|append)\\s*\\(\\s*[\"'`][Ll]ocation[\"'`]\\s*,\\s*[^,)\\[\\n]*\\breq(?:uest)?\\.(?:query|body|params|headers|cookies)\\b|\\.writeHead\\s*\\(\\s*\\d{3}\\s*,\\s*\\{[^}\\n]*[\"']?[Ll]ocation[\"']?\\s*:\\s*[^,}\\n]*\\breq(?:uest)?\\.(?:query|body|params)\\b",
+    "flags": "",
+    "languages": [
+      "javascript",
+      "typescript"
+    ],
+    "multiline": false,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Redirect to a value you control: look the destination up in an allowlist, or accept a relative path only (next.startsWith(\"/\") && !next.startsWith(\"//\")) and fall back to a fixed route.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "python-open-redirect-flask",
+    "pack": "open-redirect",
+    "title": "Open redirect — Flask redirect() to a request value (args, form, values)",
+    "severity": "moderate",
+    "source": "\\b(?:flask\\.)?redirect\\s*\\(\\s*[^,()\\[\\n]*\\brequest\\.(?:args|form|values|headers|cookies|referrer)\\b|\\b\\w+\\.headers\\s*\\[\\s*[\"'][Ll]ocation[\"']\\s*\\]\\s*=(?!=)[^=\\n]*\\brequest\\.(?:args|form|values|headers|cookies)\\b",
+    "flags": "",
+    "languages": [
+      "python"
+    ],
+    "multiline": false,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Redirect to url_for(\"endpoint\") or to a destination checked against an allowlist. If a \"next\" parameter is needed, accept it only when urlparse(next).netloc is empty and it starts with \"/\".",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "python-open-redirect-django",
+    "pack": "open-redirect",
+    "title": "Open redirect — Django redirect to a request value (request.GET / POST / META)",
+    "severity": "moderate",
+    "source": "\\b(?:HttpResponse(?:Permanent)?Redirect|redirect)\\s*\\(\\s*[^,()\\[\\n]*\\b(?:self\\.)?request\\.(?:GET|POST|META)\\b|\\b\\w+\\s*\\[\\s*[\"'][Ll]ocation[\"']\\s*\\]\\s*=(?!=)[^=\\n]*\\b(?:self\\.)?request\\.(?:GET|POST|META)\\b",
+    "flags": "",
+    "languages": [
+      "python"
+    ],
+    "multiline": false,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Validate the destination with django.utils.http.url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()}) before redirecting, or redirect to a named route.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "java-open-redirect-spring",
+    "pack": "open-redirect",
+    "title": "Open redirect — Spring / Servlet redirect to a request parameter or header",
+    "severity": "moderate",
+    "source": "\\bsendRedirect\\s*\\(\\s*[^,()\\[\\n]*\\b\\w+\\.(?:getParameter|getHeader|getQueryString)\\b|[\"']redirect:[^\"'\\n]*[\"']\\s*\\+\\s*[^;()\\[\\n]*\\b\\w+\\.(?:getParameter|getHeader)\\s*\\(|\\bnew\\s+RedirectView\\s*\\(\\s*[^,()\\[\\n]*\\b\\w+\\.(?:getParameter|getHeader)\\s*\\(|\\.(?:setHeader|addHeader)\\s*\\(\\s*[\"'][Ll]ocation[\"']\\s*,\\s*[^,)\\[\\n]*\\b\\w+\\.(?:getParameter|getHeader)\\s*\\(",
+    "flags": "",
+    "languages": [
+      "java",
+      "kotlin",
+      "jsp"
+    ],
+    "multiline": false,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Map the request value to a destination you control (an allowlist or a view name), or accept a relative path only: url.startsWith(\"/\") && !url.startsWith(\"//\").",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "csharp-open-redirect-aspnet",
+    "pack": "open-redirect",
+    "title": "Open redirect — ASP.NET Redirect() to a non-literal destination with no local-URL check on the line",
+    "severity": "moderate",
+    "source": "^(?!.*\\bIsLocalUrl\\b).*(?<!Local)\\bRedirect(?:Permanent)?\\s*\\(\\s*(?![\"@$]|Url\\.|nameof\\b|new\\s|\\)) *[A-Za-z_]",
+    "flags": "",
+    "languages": [
+      "csharp"
+    ],
+    "multiline": false,
+    "confidence": "low",
+    "classification": "unset",
+    "fixGuidance": "Use LocalRedirect(returnUrl), which rejects absolute URLs, or guard the call with if (Url.IsLocalUrl(returnUrl)) and fall back to a fixed route otherwise.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "ruby-open-redirect-rails",
+    "pack": "open-redirect",
+    "title": "Open redirect — Rails redirect_to a params or request value",
+    "severity": "moderate",
+    "source": "\\bredirect_to\\s*\\(?\\s*[^,()\\[\\n]*\\b(?:params\\s*\\[|request\\.(?:params|query_parameters|referer|referrer)\\b)",
+    "flags": "",
+    "languages": [
+      "ruby"
+    ],
+    "multiline": false,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Redirect to a route helper or a path looked up from an allowlist. redirect_back(fallback_location: root_path) is safe; passing allow_other_host: true with a params value re-opens the redirect.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "go-open-redirect",
+    "pack": "open-redirect",
+    "title": "Open redirect — Go redirects to a request value (net/http, Gin, Echo)",
+    "severity": "moderate",
+    "source": "\\bhttp\\.Redirect\\s*\\(\\s*[\\w.]+\\s*,\\s*[\\w.]+\\s*,\\s*[^,\\n]*\\b\\w+\\.(?:FormValue|PostFormValue|Referer\\s*\\(\\s*\\)|URL\\.Query\\s*\\(\\s*\\)\\.Get|Header\\.Get|URL\\.RawQuery)\\b|\\b\\w+\\.Redirect\\s*\\(\\s*(?:http\\.Status\\w+|\\d{3})\\s*,\\s*[^,\\n]*\\b\\w+\\.(?:Query|DefaultQuery|QueryParam|PostForm|FormValue|GetHeader)\\s*\\(|\\.Header\\(\\)\\.(?:Set|Add)\\s*\\(\\s*\"[Ll]ocation\"\\s*,\\s*[^,\\n]*\\b\\w+\\.(?:FormValue|PostFormValue|URL\\.Query\\s*\\(\\s*\\)\\.Get|Header\\.Get)\\b",
+    "flags": "",
+    "languages": [
+      "go"
+    ],
+    "multiline": false,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Look the destination up in an allowlist, or accept a relative path only: strings.HasPrefix(next, \"/\") && !strings.HasPrefix(next, \"//\").",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
   }
 ];

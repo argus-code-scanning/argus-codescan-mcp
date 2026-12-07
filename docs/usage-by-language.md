@@ -33,7 +33,7 @@ argus scan sast .       # source code only
 
 | Check | What it finds | Built in / optional |
 |---|---|---|
-| Source code | SQL built from strings (JDBC, `Statement`, string concatenation), XXE, LDAP injection, path traversal, unsafe deserialization, command injection (`Runtime.exec` / `ProcessBuilder` with input), JJWT tokens parsed without a signature, log injection, PII in logs | Built in |
+| Source code | SQL built from strings (JDBC, `Statement`, string concatenation), XXE, LDAP injection, path traversal, unsafe deserialization, command injection (`Runtime.exec` / `ProcessBuilder` with input), JJWT tokens parsed without a signature, log injection, open redirects (`sendRedirect` / `"redirect:"` built from a request parameter), PII in logs | Built in |
 | Spring Security | `anyRequest().permitAll()` / `"/**"` permitted, `web.ignoring()` of everything, CSRF disabled, `@PermitAll` | Built in |
 | Spring Boot config | `application*.properties` / `*.yml`: Actuator exposing every endpoint, H2 console enabled | Built in |
 | JSP | Web shells (`Runtime.exec` / `ProcessBuilder` in `.jsp` pages) | Built in |
@@ -63,7 +63,7 @@ argus scan all .
 
 | Check | What it finds | Built in / optional |
 |---|---|---|
-| Source code | SQL injection, command injection (`os.system`, `shell=True`), `eval`/`exec`, unsafe deserialization (`pickle`, `yaml.load`), path traversal, SSRF, weak crypto, hardcoded secrets, Django/DRF/Flask auth switched off | Built in |
+| Source code | SQL injection, command injection (`os.system`, `shell=True`), `eval`/`exec`, unsafe deserialization (`pickle`, `yaml.load`), path traversal, SSRF, weak crypto, hardcoded secrets, open redirects (Flask / Django redirecting to a request value), Django/DRF/Flask auth switched off | Built in |
 | AI / ML | Unsafe model loading (`torch.load`, `pickle`, `trust_remote_code`), LLM output passed to `eval`/shell/HTML, hardcoded LLM keys | Built in (`argus scan ml .`) |
 | Dependencies (CVEs) | `requirements*.txt`, `pyproject.toml`, `poetry.lock` | Optional: `pip install pip-audit safety` (or Trivy) |
 | Known-malicious packages | Pinned `requirements*.txt`, `poetry.lock`, `uv.lock` against OSV `MAL-` | Built in |
@@ -83,7 +83,7 @@ npx argus-codescan review --staged       # before a commit
 | Check | What it finds | Package |
 |---|---|---|
 | Dependencies (CVEs) | `npm audit` in every project of a monorepo, split into runtime and dev, with the installed version | npm and Python |
-| Source code | `eval`, SQL built from variables, command injection, XSS (`innerHTML`, `dangerouslySetInnerHTML`), NoSQL injection, SSRF, path traversal, weak crypto, hardcoded secrets | npm and Python |
+| Source code | `eval`, SQL built from variables, command injection, XSS (`innerHTML`, `dangerouslySetInnerHTML`), NoSQL injection, SSRF, path traversal, open redirects (`res.redirect` to a request value), weak crypto, hardcoded secrets | npm and Python |
 | ESLint security rules + Opengrep | Extra JS/TS rules; Opengrep downloads itself on first use | npm |
 | Known-malicious packages | `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` against OSV `MAL-` | Python (`argus scan sca .`) |
 | Install-script malware | `postinstall` / `preinstall` hooks that download and run code, run inline code or decode payloads | Python (`argus scan malware .`) |
@@ -117,7 +117,7 @@ pip install argus-scan
 argus scan all .
 ```
 
-Built in: insecure TLS (`InsecureSkipVerify`), SQL built with `fmt.Sprintf`, command injection (`exec.Command("sh", "-c", …)`), `net/http/pprof` exposed, JWT `none` / unverified parsing. Dependencies: optional `govulncheck` (`go install golang.org/x/vuln/cmd/govulncheck@latest`).
+Built in: insecure TLS (`InsecureSkipVerify`), SQL built with `fmt.Sprintf`, command injection (`exec.Command("sh", "-c", …)`), `net/http/pprof` exposed, open redirects (`http.Redirect` / Gin / Echo redirecting to a request value), JWT `none` / unverified parsing. Dependencies: optional `govulncheck` (`go install golang.org/x/vuln/cmd/govulncheck@latest`).
 
 ## Ruby / Rails, C# / .NET, Rust, Dart / Flutter
 
@@ -128,8 +128,8 @@ argus scan all .
 
 | Language | Built in | Dependencies |
 |---|---|---|
-| Ruby / Rails | Command injection (`system`, backticks with `#{}`), `skip_before_action :authenticate`, CSRF disabled, `null_session` | Optional: Trivy (`Gemfile.lock`) |
-| C# / .NET | `[AllowAnonymous]`, `.AllowAnonymous()`, Entity Framework raw SQL, `Process.Start("cmd", … + input)` | Optional: Trivy |
+| Ruby / Rails | Command injection (`system`, backticks with `#{}`), `skip_before_action :authenticate`, CSRF disabled, `null_session`, open redirects (`redirect_to params[…]`) | Optional: Trivy (`Gemfile.lock`) |
+| C# / .NET | `[AllowAnonymous]`, `.AllowAnonymous()`, Entity Framework raw SQL, `Process.Start("cmd", … + input)`, open redirects (`Redirect()` with no local-URL check) | Optional: Trivy |
 | Rust | `unsafe` blocks (review) | Optional: Trivy (`Cargo.lock`) |
 | Dart / Flutter | Hardcoded secrets, cleartext HTTP, SQL concatenation, weak hashing, certificate checks disabled, insecure storage; Android `debuggable` / `allowBackup` / exported components, iOS arbitrary loads | Optional: Trivy |
 
