@@ -728,6 +728,9 @@ def _emit(
             _print_table(filtered)
         else:
             print(text)
+            from argus.feedback_hint import maybe_show
+
+            maybe_show(fmt)
 
     # Fail against the full report so --min-severity display filtering
     # cannot hide findings that should still fail CI.

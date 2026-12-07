@@ -763,6 +763,15 @@ argus-codescan-mcp/
 
 ---
 
+## Feedback
+
+Tell us how Argus worked on your project: what was useful, what was noisy, what it missed.
+
+- 30 seconds, private: **[code-scan.arestechub.com/feedback](https://code-scan.arestechub.com/feedback)**
+- In public: [open a feedback issue](https://github.com/argus-code-scanning/argus-codescan-mcp/issues/new?template=feedback.md)
+
+After a scan in a terminal, the CLI shows this link at most once a week. It never shows in CI, for JSON or SARIF output, or when output is piped, and nothing is sent anywhere. To hide it, set `ARGUS_NO_FEEDBACK=1`.
+
 ## Contributing
 
 **Everyone is welcome to contribute**, whether it's your first open-source PR or your hundredth. Start with the pinned **[👋 Contributors welcome](https://github.com/argus-code-scanning/argus-codescan-mcp/issues/103)** issue.
