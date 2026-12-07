@@ -451,6 +451,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Exit 1 when the testing score is below SCORE (0-100), e.g. in CI",
     )
 
+    # ── fix ─────────────────────────────────────────────────────────────────
+    fix_p = sub.add_parser("fix", help="Write fixes you ask for (scans never change files)")
+    fix_sub = fix_p.add_subparsers(dest="fix_command", metavar="fix")
+    rls_p = fix_sub.add_parser(
+        "rls",
+        help="Supabase: write a migration that turns Row Level Security on for every public "
+        "table without it, with owner-only policies where a table has an owner column. "
+        "Prints it unless --write is given",
+    )
+    rls_p.add_argument("target", nargs="?", default=".", help="Project directory (default: .)")
+    rls_p.add_argument(
+        "--write",
+        action="store_true",
+        help="Save it as supabase/migrations/<timestamp>_argus_enable_rls.sql",
+    )
+    rls_p.add_argument("--output", "-o", metavar="FILE", help="Save it to FILE instead")
+
     # ── tools ───────────────────────────────────────────────────────────────
     sub.add_parser("tools", help="List installed security tools and their status")
 
@@ -1392,6 +1409,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "unit-test":
         return _cmd_unit_test(args)
 
+    if args.command == "fix":
+        if getattr(args, "fix_command", None) == "rls":
+            return _cmd_fix_rls(args)
+        parser.parse_args(["fix", "--help"])
+        return 0
+
     if args.command == "review":
         return _run_with_artifact_policy(parser, args, _run_review)
 
@@ -1429,6 +1452,56 @@ def _cmd_unit_test(args: argparse.Namespace) -> int:
     if args.fail_under is not None and score is not None and score < args.fail_under:
         print(f"Failed: testing score {score} is below {args.fail_under}", file=sys.stderr)
         return 1
+    return 0
+
+
+def _cmd_fix_rls(args: argparse.Namespace) -> int:
+    from argus.remediation.supabase_rls import migration_path, migration_sql, plan
+
+    target = Path(args.target)
+    if not target.exists():
+        print(f"Not found: {target}", file=sys.stderr)
+        return 2
+    plans = plan(target)
+    if not plans:
+        print(
+            "Every public Supabase table already has Row Level Security. Nothing to fix.",
+            file=sys.stderr,
+        )
+        return 0
+    sql = migration_sql(plans)
+    owners = sum(1 for p in plans if p.owner and not p.has_policies)
+    print(
+        f"{len(plans)} table(s) without Row Level Security; owner-only policies for {owners}.",
+        file=sys.stderr,
+    )
+
+    dest: Path | None = Path(args.output) if args.output else None
+    if args.write and dest is None:
+        dest = migration_path(target)
+        if dest is None:
+            print(
+                "No supabase/ folder here, so there's no migrations folder to write to. "
+                "Use --output FILE, or run it from your project root.",
+                file=sys.stderr,
+            )
+            return 2
+    if dest is None:
+        print(sql)
+        hint = migration_path(target)
+        where = f" ({hint.parent.as_posix()}/…)" if hint else ""
+        print(
+            f"Preview only. Add --write to save it as a new migration{where}, review it, "
+            "then apply it with `supabase db push`.",
+            file=sys.stderr,
+        )
+        return 0
+    if dest.exists():
+        print(f"{dest} already exists; not overwriting it.", file=sys.stderr)
+        return 2
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(sql, encoding="utf-8")
+    print(f"Wrote {dest}. Review it, then apply it with `supabase db push`.", file=sys.stderr)
     return 0
 
 

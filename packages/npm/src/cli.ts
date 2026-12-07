@@ -4,6 +4,7 @@
  *
  * - `scan …`  → native Node.js scans (no Python)
  * - `review`  → native SAST + secrets on Git-changed files
+ * - `fix rls` → write the Supabase migration that turns Row Level Security on
  * - `mcp`     → start Python MCP server (optional, for AI clients)
  * - default   → same as `mcp`
  */
@@ -24,6 +25,11 @@ async function exitAfterFlush(code: number): Promise<never> {
 async function main() {
   if (args[0] === "review") {
     await exitAfterFlush(await runReviewCli(args.slice(1)));
+  }
+
+  if (args[0] === "fix") {
+    const { runFixCli } = await import("./fix/supabase-rls.js");
+    await exitAfterFlush(runFixCli(args.slice(1)));
   }
 
   if (args.includes("--help") || args.includes("-h")) {
@@ -85,6 +91,7 @@ USAGE:
   argus-codescan scan vibe [path]    Launch check for apps built with AI tools: score + fix prompts
   argus-codescan unit-test [path]    Is the app tested? Testing score + prompts that write the tests
   argus-codescan review [path]       Review changed files (SAST + secrets)
+  argus-codescan fix rls [path]      Supabase: write the migration that turns Row Level Security on
   argus-codescan tools               Show installed scanners
   argus-codescan mcp                 Start MCP server (requires Python)
   argus-codescan --check             Check Python MCP server availability

@@ -1,0 +1,107 @@
+[
+  {
+    "name": "uuid user_id gets owner policies",
+    "files": {
+      "supabase/config.toml": "[db]\n",
+      "supabase/migrations/1_init.sql": "create table public.todos (\n  id bigint primary key,\n  user_id uuid not null default auth.uid(),\n  title text check (char_length(title) > 0)\n);\n"
+    },
+    "expect": [
+      {
+        "table": "todos",
+        "owner": "user_id",
+        "has_policies": false,
+        "text_owner": null
+      }
+    ]
+  },
+  {
+    "name": "column referencing auth.users is the owner",
+    "files": {
+      "supabase/config.toml": "",
+      "supabase/migrations/1_init.sql": "create table public.profiles (\n  id uuid primary key references auth.users (id) on delete cascade,\n  name text\n);\n"
+    },
+    "expect": [
+      {
+        "table": "profiles",
+        "owner": "id",
+        "has_policies": false,
+        "text_owner": null
+      }
+    ]
+  },
+  {
+    "name": "table-level foreign key to auth.users",
+    "files": {
+      "supabase/config.toml": "",
+      "supabase/migrations/1_init.sql": "create table posts (\n  id uuid primary key,\n  author uuid,\n  constraint posts_author_fk foreign key (author) references auth.users (id)\n);\n"
+    },
+    "expect": [
+      {
+        "table": "posts",
+        "owner": "author",
+        "has_policies": false,
+        "text_owner": null
+      }
+    ]
+  },
+  {
+    "name": "text user_id is not used for auth.uid policies",
+    "files": {
+      "supabase/config.toml": "",
+      "supabase/migrations/1_init.sql": "create table public.notes (\n  id serial primary key, -- id, from (serial)\n  user_id text not null -- Clerk id, from (sub)\n);\n"
+    },
+    "expect": [
+      {
+        "table": "notes",
+        "owner": null,
+        "has_policies": false,
+        "text_owner": "user_id"
+      }
+    ]
+  },
+  {
+    "name": "no owner column",
+    "files": {
+      "supabase/config.toml": "",
+      "supabase/migrations/1_init.sql": "create table public.countries (id serial primary key, name text not null);\n"
+    },
+    "expect": [
+      {
+        "table": "countries",
+        "owner": null,
+        "has_policies": false,
+        "text_owner": null
+      }
+    ]
+  },
+  {
+    "name": "existing policies are kept and only RLS is turned on",
+    "files": {
+      "supabase/config.toml": "",
+      "supabase/migrations/1_init.sql": "create table public.invoices (id serial primary key, user_id uuid);\ncreate policy \"staff read\" on public.invoices for select using (true);\n"
+    },
+    "expect": [
+      {
+        "table": "invoices",
+        "owner": "user_id",
+        "has_policies": true,
+        "text_owner": null
+      }
+    ]
+  },
+  {
+    "name": "tables that already have RLS are skipped",
+    "files": {
+      "supabase/config.toml": "",
+      "supabase/migrations/1_init.sql": "create table public.a (id serial primary key, user_id uuid);\nalter table public.a enable row level security;\ncreate table private.b (id int);\n"
+    },
+    "expect": []
+  },
+  {
+    "name": "not a Supabase project",
+    "files": {
+      "db/schema.sql": "create table public.todos (id serial primary key, user_id uuid);\n"
+    },
+    "expect": []
+  }
+]

@@ -179,6 +179,15 @@ argus scan vibe .                  # or: npx argus-codescan scan vibe .
 
 The output is a 0–100 safety score with a verdict, then a plain explanation and fix for each problem. Each fix comes with a prompt you can paste into your AI tool. Prompts include a short code excerpt with secret values masked, so a key never ends up in a chat. Only built-in checks run, so there is nothing else to install. Use `--format json` for the score and prompts as data, and `--fail-on high` to block a deploy. The same check is available to AI clients as the MCP tool `scan_vibe`.
 
+**Fix missing Row Level Security.** When the check finds Supabase tables without RLS, Argus can write the migration for you:
+
+```bash
+argus fix rls .                    # or: npx argus-codescan fix rls .   (prints a preview)
+argus fix rls . --write            # saves supabase/migrations/<timestamp>_argus_enable_rls.sql
+```
+
+Every table gets `enable row level security`. A table with an owner column (a uuid that references `auth.users`, or a uuid named `user_id`, `owner_id`, `created_by` or `author_id`) also gets owner-only policies: signed-in users can read, add, change and delete only their own rows. A table without one, or one that already has policies, only gets RLS turned on, which leaves it to your server until you add a policy; the migration lists the options as comments. A text `user_id` (a Clerk or Auth0 id) gets an example that uses the JWT's `sub` claim instead of `auth.uid()`. It never overwrites a file, and nothing changes in your database until you run `supabase db push`, so read the migration first.
+
 ### Is the app tested? (`argus unit-test`)
 
 A separate check from `scan vibe`, because missing tests aren't a vulnerability. It reads the project and runs nothing. It reports:
