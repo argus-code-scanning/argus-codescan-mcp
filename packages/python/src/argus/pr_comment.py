@@ -286,7 +286,11 @@ def build_pr_comment(
                 lines += _suggestion_lines(index, group)
             lines += ["", *_ai_prompt(groups), ""]
 
-    lines.append("<sub>Updated on every push by the Argus scan workflow.</sub>")
+    lines.append(
+        "<sub>Updated on every push by the Argus scan workflow. "
+        "Noisy or missed something? "
+        "[Tell us in 30 seconds](https://code-scan.arestechub.com/feedback).</sub>"
+    )
     body = "\n".join(lines) + "\n"
     if len(body) > _MAX_COMMENT_CHARS:
         body = body[:_MAX_COMMENT_CHARS] + "\n\n…comment truncated. See the workflow run.\n"

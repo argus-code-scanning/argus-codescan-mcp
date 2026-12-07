@@ -10,6 +10,9 @@ import { runPiiScan, runPrivacyScan } from "./scanners/privacy.js";
 import { runToolsCommand } from "./scanners/tools.js";
 import { runVibeScan } from "./scanners/vibe.js";
 import type { Severity } from "./scanners/types.js";
+import { maybeShowFeedbackHint } from "./feedback-hint.js";
+
+const SCAN_TYPES = new Set(["sca", "sast", "secrets", "pii", "privacy", "vibe", "all"]);
 
 function printScanHelp(): void {
   console.log(`
@@ -122,6 +125,18 @@ export async function runScanCli(args: string[]): Promise<number> {
   }
   const { format, failOn, target, csvPath, writeCsv, includeLowConfidence, policyPath } = parsed;
   const reportOpts = { csvPath, writeCsv, includeLowConfidence, policyPath };
+  const code = await runScanType(scanType, target, format, failOn, reportOpts);
+  if (SCAN_TYPES.has(scanType)) maybeShowFeedbackHint(format);
+  return code;
+}
+
+async function runScanType(
+  scanType: string,
+  target: string,
+  format: ReturnType<typeof parseScanArgs>["format"],
+  failOn: ReturnType<typeof parseScanArgs>["failOn"],
+  reportOpts: NonNullable<Parameters<typeof printScanReport>[3]>,
+): Promise<number> {
 
   if (scanType === "sca") {
     console.error(`Running SCA scan (npm audit + OSV for every other lockfile + Terraform pinning) on: ${target}`);
@@ -172,7 +187,7 @@ export async function runScanCli(args: string[]): Promise<number> {
     console.error(`Running launch check on: ${target}`);
     const results = await runVibeScan(target);
     // A CSV only when asked for: --output FILE.
-    const vibeOpts = { ...reportOpts, writeCsv: writeCsv && csvPath !== undefined, vibe: true };
+    const vibeOpts = { ...reportOpts, writeCsv: reportOpts.writeCsv && reportOpts.csvPath !== undefined, vibe: true };
     return printScanReport(buildReport(target, "vibe", results), format, failOn, vibeOpts);
   }
 
