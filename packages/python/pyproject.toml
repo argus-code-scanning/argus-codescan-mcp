@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "argus-scan"
-version = "0.15.0"
+version = "0.15.1"
 description = "Argus - open-source security scanner with many eyes. SAST, DAST, SCA, Secrets, IaC, Terraform, Ansible via CLI and MCP."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -32,7 +32,7 @@ dependencies = [
     # the v2 low-level Server does not do it for us.
     "jsonschema>=4.18",
     "anyio>=4.0.0",
-    "argus-languages>=0.13.0",
+    "argus-languages>=0.13.1",
     "pyyaml>=6.0",
     # JavaScript / TypeScript parsing for cross-line SQL taint tracking (#183)
     "tree-sitter>=0.25",
