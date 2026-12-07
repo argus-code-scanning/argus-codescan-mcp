@@ -1906,5 +1906,152 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "guardedBy": "migrate:down|\\+goose\\s+down",
     "inlineIgnore": true,
     "paths": "^(?!.*(?:[./]down\\.sql|(?:^|/)U\\d+(?:[._]\\d+)*__[^/]*\\.sql)$)(?:.*/)?(?:(?:migrations?|migrate)/|V\\d+(?:[._]\\d+)*__[^/]*\\.sql$)"
+  },
+  {
+    "id": "py-tls-verify-disabled",
+    "pack": "tls",
+    "title": "TLS certificate verification turned off (verify=False)",
+    "severity": "high",
+    "source": "^(?!.*\\bjwt\\.)(?!\\s*(?:async\\s+)?def\\b).*\\bverify\\s*=\\s*False\\b",
+    "flags": "",
+    "languages": [
+      "python"
+    ],
+    "multiline": false,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Remove verify=False. For an internal CA, pass its bundle instead, for example verify=\"/etc/ssl/certs/internal-ca.pem\" or verify=os.environ[\"CA_BUNDLE\"], or set REQUESTS_CA_BUNDLE / SSL_CERT_FILE.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "py-ssl-unverified-context",
+    "pack": "tls",
+    "title": "Python SSL context without certificate or hostname checks",
+    "severity": "high",
+    "source": "\\bssl\\._create_unverified_context\\s*\\(|\\b(?:verify_mode|(?<!ssl_)cert_reqs)\\s*=\\s*(?:ssl\\.)?[\"']?CERT_NONE\\b|\\.check_hostname\\s*=\\s*False\\b",
+    "flags": "",
+    "languages": [
+      "python"
+    ],
+    "multiline": false,
+    "confidence": "high",
+    "classification": "unset",
+    "fixGuidance": "Use ssl.create_default_context(), which checks the certificate and hostname. For an internal CA, load it with context.load_verify_locations(cafile=...) instead of turning checks off.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "js-tls-reject-unauthorized-off",
+    "pack": "tls",
+    "title": "TLS certificate verification turned off (rejectUnauthorized false / NODE_TLS_REJECT_UNAUTHORIZED=0)",
+    "severity": "high",
+    "source": "\\brejectUnauthorized[\"']?\\s*:\\s*false\\b|\\bNODE_TLS_REJECT_UNAUTHORIZED[\"']?\\]?\\s*=(?!=)\\s*[\"'`]?0\\b",
+    "flags": "",
+    "languages": [
+      "javascript",
+      "typescript"
+    ],
+    "multiline": false,
+    "confidence": "high",
+    "classification": "unset",
+    "fixGuidance": "Keep rejectUnauthorized at its default (true). For an internal or self-signed CA, pass it with the ca option (https.Agent({ ca })) or NODE_EXTRA_CA_CERTS instead of turning checks off.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "java-trust-all-hostnames",
+    "pack": "tls",
+    "title": "Hostname verification or certificate trust turned off (trust-all strategy or verifier)",
+    "severity": "high",
+    "source": "^(?!\\s*import\\b).*\\b(?:NoopHostnameVerifier|TrustAllStrategy|ALLOW_ALL_HOSTNAME_VERIFIER)\\b|[Hh]ostnameVerifier\\s*[({]\\s*\\(?\\s*\\w+\\s*(?::\\s*[\\w?]+\\s*)?,\\s*\\w+\\s*(?::\\s*[\\w?]+\\s*)?\\)?\\s*->\\s*true\\b",
+    "flags": "",
+    "languages": [
+      "java",
+      "kotlin"
+    ],
+    "multiline": false,
+    "confidence": "high",
+    "classification": "unset",
+    "fixGuidance": "Use the default hostname verifier and trust store. For an internal CA, build an SSLContext that trusts that CA (KeyStore + TrustManagerFactory, or SSLContextBuilder.loadTrustMaterial with the CA's keystore) instead of trusting everything.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "java-trust-all-manager",
+    "pack": "tls",
+    "title": "TrustManager or HostnameVerifier that accepts every certificate or host",
+    "severity": "high",
+    "source": "\\b(?:void|fun)\\s+checkServerTrusted\\s*\\([^)]*\\)\\s*(?:throws\\s+[\\w.,\\s]+)?\\{\\s*\\}|\\bboolean\\s+verify\\s*\\(\\s*String\\s+\\w+\\s*,\\s*SSLSession\\s+\\w+\\s*\\)\\s*\\{\\s*return\\s+true\\s*;\\s*\\}|\\bfun\\s+verify\\s*\\([^)]*SSLSession[^)]*\\)\\s*(?::\\s*Boolean\\s*)?(?:=\\s*true\\b|\\{\\s*return\\s+true\\s*\\})",
+    "flags": "",
+    "languages": [
+      "java",
+      "kotlin"
+    ],
+    "multiline": true,
+    "confidence": "high",
+    "classification": "unset",
+    "fixGuidance": "An empty checkServerTrusted accepts any certificate, and a verify() that returns true accepts any host. Use the platform's default TrustManager and HostnameVerifier; for an internal CA, load it into a KeyStore and build the TrustManagerFactory from that.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "csharp-tls-validation-off",
+    "pack": "tls",
+    "title": "TLS certificate validation turned off (callback always returns true)",
+    "severity": "high",
+    "source": "\\b(?:ServerCertificateCustomValidationCallback|ServerCertificateValidationCallback|RemoteCertificateValidationCallback)\\s*\\+?=\\s*(?:\\([^)]*\\)\\s*=>\\s*true\\b|delegate\\s*(?:\\([^)]*\\))?\\s*\\{\\s*return\\s+true\\b)|\\bDangerousAcceptAnyServerCertificateValidator\\b",
+    "flags": "",
+    "languages": [
+      "csharp"
+    ],
+    "multiline": false,
+    "confidence": "high",
+    "classification": "unset",
+    "fixGuidance": "Remove the callback so .NET validates the certificate. For an internal CA, install it in the machine trust store, or check the chain against that CA in the callback instead of returning true.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "php-tls-verify-disabled",
+    "pack": "tls",
+    "title": "TLS certificate verification turned off (cURL, Guzzle or stream context)",
+    "severity": "high",
+    "source": "\\bCURLOPT_SSL_VERIFY(?:PEER|HOST)\\s*(?:=>|,)\\s*(?:false|0)\\b|[\"']verify_peer(?:_name)?[\"']\\s*=>\\s*false\\b|(?:\\bClient\\s*\\(|->(?:request|requestAsync|send|sendAsync|get|post|put|patch|delete|head)\\s*\\(|\\bwithOptions\\s*\\()[^;]*[\"']verify[\"']\\s*=>\\s*false\\b|(?:->|::)withoutVerifying\\s*\\(",
+    "flags": "i",
+    "languages": [
+      "php"
+    ],
+    "multiline": false,
+    "confidence": "high",
+    "classification": "unset",
+    "fixGuidance": "Keep CURLOPT_SSL_VERIFYPEER true and CURLOPT_SSL_VERIFYHOST 2 (Guzzle: verify true, stream context: verify_peer true). For an internal CA, point CURLOPT_CAINFO, Guzzle's verify option or the cafile context option at its bundle.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "ruby-tls-verify-none",
+    "pack": "tls",
+    "title": "TLS certificate verification turned off (VERIFY_NONE / verify false)",
+    "severity": "high",
+    "source": "^(?!.*[=!]=\\s*OpenSSL::SSL::VERIFY_NONE).*\\bOpenSSL::SSL::VERIFY_NONE\\b|\\bssl\\s*:\\s*\\{[^}]*\\bverify\\s*:\\s*false\\b",
+    "flags": "",
+    "languages": [
+      "ruby"
+    ],
+    "multiline": false,
+    "confidence": "high",
+    "classification": "unset",
+    "fixGuidance": "Use OpenSSL::SSL::VERIFY_PEER (the default). For an internal CA, set ca_file / cert_store (Faraday: ssl: { ca_file: ... }) instead of turning verification off.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
   }
 ];

@@ -580,11 +580,11 @@ function languageOf(name: string, full?: string): string | undefined {
 const CONFIG_LANGUAGES = new Set(["spring-config", "html", "vue", "sql"]);
 
 // Same default set as argus-scan: its cookie and PII-in-logs packs run in every code scan.
-// The Java, Rust and Go packs are generated from argus-languages. Where npm still has an older
-// copy of a rule with the same id (java-xxe, spring-csrf-disabled…), the shared version wins.
+// The Java, Rust, Go and TLS packs are generated from argus-languages. Where npm still has an
+// older copy of a rule with the same id (java-xxe, spring-csrf-disabled…), the shared version wins.
 const SHARED_DEFAULT_RULES = sharedRules(
   "cookies", "pii", "prototype-pollution", "header-injection", "vibe", "java", "rust", "go",
-  "migrations",
+  "migrations", "tls",
 );
 const SHARED_IDS = new Set(SHARED_DEFAULT_RULES.map((r) => r.id));
 const DEFAULT_RULES: Rule[] = [...RULES.filter((r) => !SHARED_IDS.has(r.id)), ...SHARED_DEFAULT_RULES];
