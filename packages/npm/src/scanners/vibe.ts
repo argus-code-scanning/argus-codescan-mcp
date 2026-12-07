@@ -199,9 +199,18 @@ function checkEnvFiles(project: Project): Finding[] {
   return out;
 }
 
-function checkSupabaseRls(project: Project): Finding[] {
+/** A public Supabase table that no migration turns Row Level Security on for. */
+export interface TableWithoutRls {
+  table: string;
+  file: string; // relative to the project root
+  line: number;
+  path: string;
+  offset: number; // where its CREATE TABLE starts in the file
+}
+
+export function tablesWithoutRls(project: Project): TableWithoutRls[] {
   if (!project.supabase) return [];
-  const created = new Map<string, [string, number]>();
+  const created = new Map<string, TableWithoutRls>();
   const enabled = new Set<string>();
   const sqlFiles = project.files
     .filter((f) => ext(f) === ".sql" && pathContext(rel(project, f)) !== "test")
@@ -213,8 +222,11 @@ function checkSupabaseRls(project: Project): Finding[] {
     for (const m of text.matchAll(CREATE_TABLE)) {
       if ((m[1] ?? "public").toLowerCase() !== "public") continue;
       const table = m[2].toLowerCase();
-      if (!created.has(table)) created.set(table, [rel(project, file), lineOf(text, m.index ?? 0)]);
-      if (!here.has(table)) here.set(table, m.index ?? 0);
+      const offset = m.index ?? 0;
+      if (!created.has(table)) {
+        created.set(table, { table, file: rel(project, file), line: lineOf(text, offset), path: file, offset });
+      }
+      if (!here.has(table)) here.set(table, offset);
     }
     if (loops.length) {
       const last = loops[loops.length - 1];
@@ -227,20 +239,23 @@ function checkSupabaseRls(project: Project): Finding[] {
       if ((m[1] ?? "public").toLowerCase() === "public") enabled.add(m[2].toLowerCase());
     }
   }
-  return [...created.entries()]
-    .filter(([table]) => !enabled.has(table))
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([table, [file, line]]) =>
-      finding(
-        "vibe-supabase-table-without-rls",
-        `Table ${table} has no Row Level Security — anyone with your public key can read and change it`,
-        "high",
-        file,
-        line,
-        "Supabase tables in the public schema are reachable with the anon key that ships in your app. Without RLS, that key can read, change and delete every row.",
-        `alter table public.${table} enable row level security; then add policies for who may read and write, e.g. using (auth.uid() = user_id).`,
-      ),
-    );
+  return [...created.values()]
+    .filter((t) => !enabled.has(t.table))
+    .sort((a, b) => (a.table < b.table ? -1 : a.table > b.table ? 1 : 0));
+}
+
+function checkSupabaseRls(project: Project): Finding[] {
+  return tablesWithoutRls(project).map((t) =>
+    finding(
+      "vibe-supabase-table-without-rls",
+      `Table ${t.table} has no Row Level Security — anyone with your public key can read and change it`,
+      "high",
+      t.file,
+      t.line,
+      "Supabase tables in the public schema are reachable with the anon key that ships in your app. Without RLS, that key can read, change and delete every row.",
+      `alter table public.${t.table} enable row level security; then add policies for who may read and write, e.g. using (auth.uid() = user_id). \`npx argus-codescan fix rls\` writes this migration for you.`,
+    ),
+  );
 }
 
 function checkFirebaseRules(project: Project): Finding[] {

@@ -238,10 +238,21 @@ def check_env_files(project: Project) -> list[Finding]:
     return out
 
 
-def check_supabase_rls(project: Project) -> list[Finding]:
+@dataclass
+class TableWithoutRls:
+    """A public Supabase table that no migration turns Row Level Security on for."""
+
+    table: str
+    file: str  # relative to the project root
+    line: int
+    path: Path
+    offset: int  # where its CREATE TABLE starts in the file
+
+
+def tables_without_rls(project: Project) -> list[TableWithoutRls]:
     if not project.supabase:
         return []
-    created: dict[str, tuple[str, int]] = {}
+    created: dict[str, TableWithoutRls] = {}
     enabled: set[str] = set()
     # Migrations run in file-name order; a loop over pg_tables only covers tables made before it.
     for path in sorted(project.files, key=lambda p: _rel(project, p)):
@@ -254,7 +265,12 @@ def check_supabase_rls(project: Project) -> list[Finding]:
             schema = (m.group(1) or "public").lower()
             if schema == "public":
                 table = m.group(2).lower()
-                created.setdefault(table, (_rel(project, path), _line_of(text, m.start())))
+                created.setdefault(
+                    table,
+                    TableWithoutRls(
+                        table, _rel(project, path), _line_of(text, m.start()), path, m.start()
+                    ),
+                )
                 here.append((table, m.start()))
         if loops:
             last = loops[-1]
@@ -263,20 +279,24 @@ def check_supabase_rls(project: Project) -> list[Finding]:
         for m in _ENABLE_RLS.finditer(text):
             if (m.group(1) or "public").lower() == "public":
                 enabled.add(m.group(2).lower())
+    return [created[t] for t in sorted(created) if t not in enabled]
+
+
+def check_supabase_rls(project: Project) -> list[Finding]:
     return [
         _finding(
             "vibe-supabase-table-without-rls",
-            f"Table {table} has no Row Level Security — anyone with your public key can read and change it",
+            f"Table {t.table} has no Row Level Security — anyone with your public key can read and change it",
             Severity.HIGH,
-            file,
-            line,
+            t.file,
+            t.line,
             "Supabase tables in the public schema are reachable with the anon key that ships in "
             "your app. Without RLS, that key can read, change and delete every row.",
-            f"alter table public.{table} enable row level security; then add policies for who may "
-            "read and write, e.g. using (auth.uid() = user_id).",
+            f"alter table public.{t.table} enable row level security; then add policies for who "
+            "may read and write, e.g. using (auth.uid() = user_id). `argus fix rls` writes this "
+            "migration for you.",
         )
-        for table, (file, line) in sorted(created.items())
-        if table not in enabled
+        for t in tables_without_rls(project)
     ]
 
 
