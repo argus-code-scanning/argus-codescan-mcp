@@ -674,7 +674,12 @@ export async function runNativeSast(
       pending = undefined;
     }
 
+    // Minified and bundled JS (app.min.js, vendor.bundle.js, 123.chunk.js) is library or build
+    // output, not code the project wrote: eval, innerHTML and regex matches there are the
+    // library's. Only rules that can't be silenced (leaked keys) still run there.
+    const generated = context === "generated";
     for (const rule of rules) {
+      if (generated && rule.inlineIgnore !== false) continue;
       if (rule.languages ? !rule.languages.includes(lang) : CONFIG_LANGUAGES.has(lang)) continue;
       if (rule.paths && !rule.paths.test(rel.split(sep).join("/"))) continue;
 

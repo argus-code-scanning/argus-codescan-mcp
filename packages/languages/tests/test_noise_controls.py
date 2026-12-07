@@ -230,3 +230,54 @@ def test_processbuilder_in_java_is_not_a_jsp_webshell(tmp_path: Path) -> None:
     _write(tmp_path, "cmd.jsp", '<% Runtime.getRuntime().exec(request.getParameter("c")); %>\n')
     _, findings = _by_rule(tmp_path, "malware-jsp-webshell")
     assert [(f.file, f.severity) for f in findings] == [("cmd.jsp", Severity.CRITICAL)]
+
+
+# ── minified and bundled JS ─────────────────────────────────────────────────
+
+
+def _service_role_jwt() -> str:
+    import base64
+
+    payload = base64.urlsafe_b64encode(b'{"role":"service_role"}').decode().rstrip("=")
+    return f"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.{payload}.c2lnbmF0dXJl"
+
+
+BUNDLE_CODE = (
+    "function r(e){return eval(e)}\n"
+    "el.innerHTML = html;\n"
+    "var re = /^(a+)+$/;\n"
+    'password = "hunter2hunter2"\n'
+)
+
+
+@pytest.mark.parametrize(
+    "name", ["public/assets/js/scripts.bundle.js", "static/vendor.min.js", "out/12.chunk.js"]
+)
+def test_generated_bundles_skip_ordinary_rules(tmp_path: Path, name: str) -> None:
+    """Library code in bundles (DataTables, jQuery plugins) is not the project's code."""
+    _write(tmp_path, name, BUNDLE_CODE)
+    assert scan_path(tmp_path).findings == []
+
+
+def test_generated_bundles_still_report_leaked_keys(tmp_path: Path) -> None:
+    """A key compiled into a bundle ships to every browser: those rules still run."""
+    key = "sk-" + "A1b2C3d4" * 4
+    _write(tmp_path, "public/app.min.js", f'var k="{key}";var s="{_service_role_jwt()}";\n')
+    rules = {f.rule_id for f in scan_path(tmp_path).findings}
+    assert {"ml-openai-key-inline", "vibe-supabase-service-role-key"} <= rules
+
+
+def test_same_code_outside_a_bundle_is_reported(tmp_path: Path) -> None:
+    _write(tmp_path, "src/app.js", BUNDLE_CODE)
+    assert scan_path(tmp_path).findings
+
+
+def test_python_with_invalid_escapes_scans_quietly(tmp_path: Path) -> None:
+    """ast.parse of the project's code must not print SyntaxWarning lines into scan output."""
+    import warnings
+
+    _write(tmp_path, "app.py", 'PATTERN = "C:\\:path"\nimport re\nre.compile("(a+)+")\n')
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        scan_path(tmp_path)
+    assert not [w for w in caught if issubclass(w.category, (SyntaxWarning, DeprecationWarning))]

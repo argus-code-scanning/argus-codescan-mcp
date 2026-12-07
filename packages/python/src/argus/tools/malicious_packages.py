@@ -378,6 +378,42 @@ def _normalise(package: Package) -> Package:
     return package
 
 
+_SCOPE_BEFORE = re.compile(r"@[\w.-]+/$")
+
+
+def _line_of(text: str, index: int) -> int:
+    return text.count("\n", 0, index) + 1 if index >= 0 else 1
+
+
+def _entry_line(text: str, name: str, version: str) -> int:
+    """Line of the lockfile entry for this exact version, when a file holds several versions
+    of one package (yarn.lock with minimist 0.0.8 and 1.2.5). The entry is the least indented
+    mention of the name with the version within the next few lines: a dependency line
+    (``minimist "^1.2.5"``) is more indented, and a range (^, ~, >=) is not the version."""
+    exact = re.compile(r"(?<![\w.^~<>=-])v?" + re.escape(version) + r"(?![\w.-])")
+    best: tuple[int, int] | None = None
+    for match in re.finditer(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", text):
+        start = text.rfind("\n", 0, match.start()) + 1
+        if _SCOPE_BEFORE.search(text, start, match.start()):
+            continue  # @types/minimist is another package than minimist
+        window_end = start
+        for _ in range(4):
+            nxt = text.find("\n", window_end + 1)
+            if nxt < 0:
+                window_end = len(text)
+                break
+            window_end = nxt
+        if not exact.search(text, match.end(), window_end):
+            continue
+        line_text = text[start : match.start()]
+        indent = len(line_text) - len(line_text.lstrip())
+        if best is None or indent < best[0]:
+            best = (indent, match.start())
+            if indent == 0:
+                break
+    return _line_of(text, best[1]) if best else 0
+
+
 def collect_packages(
     target: Path,
 ) -> tuple[dict[Package, list[tuple[str, int]]], list[str], list[str]]:
@@ -398,14 +434,20 @@ def collect_packages(
             errors.append(f"Could not parse {relative}: {exc}")
             continue
         lockfiles.append(relative)
+        versions_per_name: dict[str, set[str]] = {}
+        for package in parsed:
+            versions_per_name.setdefault(package.name, set()).add(package.version)
         for package in parsed:
             key = _normalise(package)
             if key not in packages and len(packages) >= _MAX_PACKAGES:
                 continue
             # Maven names (group:artifact) are split across tags; look for the artifact.
             needle = package.name if package.name in text else package.name.rsplit(":", 1)[-1]
-            index = text.find(needle)
-            line = text.count("\n", 0, index) + 1 if index >= 0 else 1
+            line = 0
+            if len(versions_per_name[package.name]) > 1:
+                line = _entry_line(text, needle, package.version)
+            if not line:
+                line = _line_of(text, text.find(needle))
             locations = packages.setdefault(key, [])
             if (relative, line) not in locations:
                 locations.append((relative, line))

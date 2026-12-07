@@ -45,3 +45,31 @@ describe("native SAST command-injection rule", () => {
     expect(commandFindings.length > 0).toBe(flagged);
   });
 });
+
+describe("native SAST in minified and bundled JS", () => {
+  const BUNDLE = 'function r(e){return eval(e)}\nel.innerHTML = html;\nchild_process.exec("ls " + dir);\n';
+  const serviceRoleJwt = () =>
+    `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${Buffer.from('{"role":"service_role"}').toString("base64url")}.c2lnbmF0dXJl`;
+
+  it.each(["scripts.bundle.js", "vendor.min.js", "12.chunk.js"])(
+    "skips ordinary rules in %s (library code, not the project's)",
+    async (name) => {
+      root = await mkdtemp(join(tmpdir(), "argus-bundle-"));
+      await writeFile(join(root, name), BUNDLE);
+      expect((await runNativeSast(root)).findings).toEqual([]);
+    },
+  );
+
+  it("still reports a leaked service_role key in a bundle", async () => {
+    root = await mkdtemp(join(tmpdir(), "argus-bundle-"));
+    await writeFile(join(root, "app.min.js"), `var s="${serviceRoleJwt()}";\n`);
+    const ids = (await runNativeSast(root)).findings.map((f) => f.ruleId);
+    expect(ids).toContain("vibe-supabase-service-role-key");
+  });
+
+  it("reports the same code outside a bundle", async () => {
+    root = await mkdtemp(join(tmpdir(), "argus-bundle-"));
+    await writeFile(join(root, "app.js"), BUNDLE);
+    expect((await runNativeSast(root)).findings.length).toBeGreaterThan(0);
+  });
+});

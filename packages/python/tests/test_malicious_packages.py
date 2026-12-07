@@ -308,3 +308,35 @@ def test_batches_are_split_at_the_osv_limit(monkeypatch: pytest.MonkeyPatch) -> 
     packages = [mp.Package("npm", f"p{i}", "1.0.0") for i in range(2500)]
     assert mp.lookup_malicious(packages) == {}
     assert sizes == [1000, 1000, 500]
+
+
+YARN_TWO_VERSIONS = """# yarn lockfile v1
+
+
+"@types/minimist@^1.2.0":
+  version "1.2.0"
+
+foo@^1.0.0:
+  version "1.0.0"
+  dependencies:
+    minimist "^1.2.5"
+
+minimist@0.0.8:
+  version "0.0.8"
+  resolved "https://registry.yarnpkg.com/minimist/-/minimist-0.0.8.tgz"
+
+minimist@^1.2.0, minimist@^1.2.5:
+  version "1.2.5"
+  resolved "https://registry.yarnpkg.com/minimist/-/minimist-1.2.5.tgz"
+"""
+
+
+def test_each_version_points_at_its_own_lockfile_entry(tmp_path: Path) -> None:
+    """Two versions of one package used to share the first line that named it, so the report
+    showed the same package twice at the same line (often a dependency list)."""
+    (tmp_path / "yarn.lock").write_text(YARN_TWO_VERSIONS)
+    packages, _, _ = mp.collect_packages(tmp_path)
+    lines = {(p.name, p.version): locs for p, locs in packages.items()}
+    assert lines[("minimist", "0.0.8")] == [("yarn.lock", 12)]
+    assert lines[("minimist", "1.2.5")] == [("yarn.lock", 16)]
+    assert lines[("@types/minimist", "1.2.0")] == [("yarn.lock", 4)]
