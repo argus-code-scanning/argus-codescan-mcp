@@ -12,6 +12,7 @@ import json
 import logging
 from typing import Any
 
+import jsonschema
 import mcp.server.stdio
 import mcp.types as types
 from mcp.server import NotificationOptions, Server
@@ -1005,66 +1006,79 @@ async def list_tools() -> list[types.Tool]:
 
 async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextContent]:
     """Dispatch tool calls to the appropriate scanner."""
+    content, _ = await _dispatch_tool(name, arguments)
+    return content
+
+
+async def _dispatch_tool(
+    name: str, arguments: dict[str, Any]
+) -> tuple[list[types.TextContent], bool]:
+    """Dispatch a tool call and say whether it failed.
+
+    ``call_tool`` keeps its signature for direct callers; the server needs the
+    flag so a failure reaches the client as ``is_error`` rather than as a
+    report that looks like a normal result.
+    """
     try:
         if name == "scan_sast":
-            return await _handle_scan_sast(arguments)
+            return await _handle_scan_sast(arguments), False
         elif name == "scan_dast":
-            return await _handle_scan_dast(arguments)
+            return await _handle_scan_dast(arguments), False
         elif name == "scan_sca":
-            return await _handle_scan_sca(arguments)
+            return await _handle_scan_sca(arguments), False
         elif name == "scan_secrets":
-            return await _handle_scan_secrets(arguments)
+            return await _handle_scan_secrets(arguments), False
         elif name == "scan_iac":
-            return await _handle_scan_iac(arguments)
+            return await _handle_scan_iac(arguments), False
         elif name == "scan_terraform":
-            return await _handle_scan_terraform(arguments)
+            return await _handle_scan_terraform(arguments), False
         elif name == "scan_ansible":
-            return await _handle_scan_ansible(arguments)
+            return await _handle_scan_ansible(arguments), False
         elif name == "scan_ml":
-            return await _handle_scan_ml(arguments)
+            return await _handle_scan_ml(arguments), False
         elif name == "scan_malware":
-            return await _handle_scan_malware(arguments)
+            return await _handle_scan_malware(arguments), False
         elif name == "scan_threats":
-            return await _handle_scan_threats(arguments)
+            return await _handle_scan_threats(arguments), False
         elif name == "triage_malware":
-            return await _handle_triage_malware(arguments)
+            return await _handle_triage_malware(arguments), False
         elif name == "scan_pci":
-            return await _handle_scan_pci(arguments)
+            return await _handle_scan_pci(arguments), False
         elif name == "check_unit_tests":
-            return await _handle_check_unit_tests(arguments)
+            return await _handle_check_unit_tests(arguments), False
         elif name == "scan_vibe":
-            return await _handle_scan_vibe(arguments)
+            return await _handle_scan_vibe(arguments), False
         elif name == "scan_pii":
-            return await _handle_scan_pii(arguments)
+            return await _handle_scan_pii(arguments), False
         elif name == "scan_privacy":
-            return await _handle_scan_privacy(arguments)
+            return await _handle_scan_privacy(arguments), False
         elif name == "review_code":
-            return await _handle_review_code(arguments)
+            return await _handle_review_code(arguments), False
         elif name == "scan_container":
-            return await _handle_scan_container(arguments)
+            return await _handle_scan_container(arguments), False
         elif name == "scan_all":
-            return await _handle_scan_all(arguments)
+            return await _handle_scan_all(arguments), False
         elif name == "check_tools":
-            return await _handle_check_tools()
+            return await _handle_check_tools(), False
         elif name == "explain_finding":
-            return await _handle_explain_finding(arguments)
+            return await _handle_explain_finding(arguments), False
         elif name == "get_scan_report":
-            return await _handle_get_scan_report(arguments)
+            return await _handle_get_scan_report(arguments), False
         elif name == "compare_scans":
-            return await _handle_compare_scans(arguments)
+            return await _handle_compare_scans(arguments), False
         elif name == "get_fix_plan":
-            return await _handle_get_fix_plan(arguments)
+            return await _handle_get_fix_plan(arguments), False
         elif name == "apply_fix":
-            return await _handle_apply_fix(arguments)
+            return await _handle_apply_fix(arguments), False
         elif name == "apply_fixes":
-            return await _handle_apply_fixes(arguments)
+            return await _handle_apply_fixes(arguments), False
         elif name == "sanitize_report":
-            return await _handle_sanitize_report(arguments)
+            return await _handle_sanitize_report(arguments), False
         else:
-            return [types.TextContent(type="text", text=f"Unknown tool: {name}")]
+            return [types.TextContent(type="text", text=f"Unknown tool: {name}")], True
     except Exception as exc:
         logger.exception("Error in tool %s", name)
-        return [types.TextContent(type="text", text=f"Error running {name}: {exc}")]
+        return [types.TextContent(type="text", text=f"Error running {name}: {exc}")], True
 
 
 # ---------------------------------------------------------------------------
@@ -1078,17 +1092,51 @@ async def _on_list_tools(
     return types.ListToolsResult(tools=await list_tools())
 
 
+# The v2 low-level Server hands `tools/call` straight to `on_call_tool`; it does not
+# check the arguments against the tool's inputSchema the way v1's `@server.call_tool()`
+# did. Without this, a call missing `target` reaches the scanner and fails with a
+# message that is not even marked as an error.
+_TOOL_VALIDATORS: dict[str, jsonschema.Draft202012Validator] | None = None
+
+
+async def _tool_validators() -> dict[str, jsonschema.Draft202012Validator]:
+    """One validator per advertised tool, built once and reused."""
+    global _TOOL_VALIDATORS
+    if _TOOL_VALIDATORS is None:
+        _TOOL_VALIDATORS = {
+            tool.name: jsonschema.Draft202012Validator(tool.input_schema)
+            for tool in await list_tools()
+        }
+    return _TOOL_VALIDATORS
+
+
+def _argument_error(
+    name: str, arguments: dict[str, Any], validator: jsonschema.Draft202012Validator
+) -> str | None:
+    """A message naming the bad fields, or None when the arguments match the schema."""
+    errors = sorted(validator.iter_errors(arguments), key=lambda e: list(e.absolute_path))
+    if not errors:
+        return None
+    parts = []
+    for error in errors[:3]:
+        where = ".".join(str(step) for step in error.absolute_path)
+        parts.append(f"{where}: {error.message}" if where else error.message)
+    return f"Invalid arguments for {name}: " + "; ".join(parts)
+
+
 async def _on_call_tool(
     ctx: ServerRequestContext[Any], params: types.CallToolRequestParams
 ) -> types.CallToolResult:
-    content: list[
-        types.TextContent
-        | types.ImageContent
-        | types.AudioContent
-        | types.ResourceLink
-        | types.EmbeddedResource
-    ] = [*await call_tool(params.name, params.arguments or {})]
-    return types.CallToolResult(content=content)
+    arguments = params.arguments or {}
+    validator = (await _tool_validators()).get(params.name)
+    if validator is not None:
+        message = _argument_error(params.name, arguments, validator)
+        if message is not None:
+            return types.CallToolResult(
+                content=[types.TextContent(type="text", text=message)], is_error=True
+            )
+    content, is_error = await _dispatch_tool(params.name, arguments)
+    return types.CallToolResult(content=[*content], is_error=is_error)
 
 
 async def _on_list_resources(
