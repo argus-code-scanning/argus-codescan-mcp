@@ -26,8 +26,10 @@ jobs:
     name: Check linked issue is assigned to the PR author
     runs-on: ubuntu-latest
     permissions:
-      issues: write # comment on the PR (PR comments use the issues API)
-      pull-requests: read
+      issues: read
+      # Commenting on a pull request needs pull-requests: write, even though the
+      # comment goes through the issues API (issues: write alone gets a 403).
+      pull-requests: write
       statuses: write # set the "Issue assignment" status on the PR head commit
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -152,7 +154,15 @@ jobs:
                 description: description.slice(0, 140),
                 target_url: CONTRIBUTING,
               });
-              if (comment) await upsertComment(pr.number, comment);
+              if (comment) {
+                // The status above is what matters; a comment that can't be posted
+                // shouldn't turn the check red.
+                try {
+                  await upsertComment(pr.number, comment);
+                } catch (err) {
+                  core.warning(`Could not comment on #${pr.number}: ${err.message}`);
+                }
+              }
               core.info(`#${pr.number} by ${author}: ${state} (${description})`);
             }
 
