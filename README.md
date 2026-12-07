@@ -414,7 +414,8 @@ The built-in rule packs match code line by line, so some matches are not real is
   ```
 
   `argus-ignore[rule-a, rule-b]: reason` covers only those rules; `argus-ignore: reason` covers every rule on that line. Suppressed findings are listed in the report metadata (`suppressed`, `suppressed_count`). For whole files or folders, use `suppressions` in `.argus.yml`.
-- **Tests, docs and generated files count less.** Findings under `tests/`, `__tests__/`, `fixtures/`, `testdata/`, `docs/`, `examples/` and the like, in test files (`test_*.py`, `*_test.go`, `*.spec.ts`, `*Test.java`, …) and in minified bundles (`*.min.js`, `*.bundle.js`) are lowered one severity level and tagged `context: test`, `docs` or `generated`. Real provider keys are not lowered, because they leak from tests too.
+- **Tests and docs count less.** Findings under `tests/`, `__tests__/`, `fixtures/`, `testdata/`, `docs/`, `examples/` and the like, and in test files (`test_*.py`, `*_test.go`, `*.spec.ts`, `*Test.java`, …), are lowered one severity level and tagged `context: test` or `docs`. Real provider keys are not lowered, because they leak from tests too.
+- **Library bundles are skipped.** Minified and bundled JavaScript (`*.min.js`, `*.bundle.js`, `*.chunk.js`) is library or build output, so the pattern rules don't run on it. Leaked provider keys and the Supabase `service_role` key are still reported there, because a key in a bundle ships to every browser.
 - **Rule confidence.** Rules that flag a risky API without evidence of untrusted input (for example `knex.raw()`, `[AllowAnonymous]`, `unsafe {}`) are `confidence: low`. They are still reported, but do not trigger `--fail-on` unless you pass `--fail-on-low-confidence` or set `fail_on_low_confidence: true` in `.argus.yml`.
 
 Malware rules are exempt from all three: code under review must not be able to hide itself with a comment or by sitting in a `tests/` folder.
