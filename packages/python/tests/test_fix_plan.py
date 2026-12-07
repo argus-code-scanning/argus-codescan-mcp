@@ -215,7 +215,7 @@ async def test_mcp_registration_exposes_required_report_parameter():
 
     tools = await list_tools()
     tool = next(tool for tool in tools if tool.name == "get_fix_plan")
-    assert tool.inputSchema["required"] == ["scan_result_json"]
+    assert tool.input_schema["required"] == ["scan_result_json"]
     assert "read-only" in tool.description
 
 
@@ -232,6 +232,6 @@ async def test_stdio_client_can_discover_and_call_fix_plan():
         output = await client.call_tool(
             "get_fix_plan", {"scan_result_json": json.dumps(report(finding()))}
         )
-        assert not output.isError
+        assert not output.is_error
         plan = json.loads(output.content[0].text)
         assert plan["summary"]["total_findings"] == 1

@@ -170,16 +170,40 @@ async def test_mcp_server_initializes_lists_tools_and_runs_one(tmp_path: Path) -
     params = StdioServerParameters(command=sys.executable, args=["-m", "argus.server"])
     async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
         init = await session.initialize()
-        assert init.serverInfo.name == "argus-scan"
+        assert init.server_info.name == "argus-scan"
         assert init.capabilities.tools is not None
 
         names = {t.name for t in (await session.list_tools()).tools}
         assert {"scan_all", "scan_sast", "apply_fix", "check_tools"} <= names
 
         tools = await session.call_tool("check_tools", {})
-        assert not tools.isError
+        assert not tools.is_error
         assert "Security Tool Availability" in tools.content[0].text
 
         ml = await session.call_tool("scan_ml", {"target": str(tmp_path)})
-        assert not ml.isError
+        assert not ml.is_error
         assert "torch.load" in ml.content[0].text or "pickle" in ml.content[0].text.lower()
+
+
+@pytest.mark.asyncio
+async def test_mcp_stdio_rejects_arguments_that_do_not_match_the_schema() -> None:
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    params = StdioServerParameters(command=sys.executable, args=["-m", "argus.server"])
+    async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+
+        # v1 checked the arguments against the tool's inputSchema before the handler ran.
+        # The v2 low-level Server does not, so the server has to do it.
+        missing = await session.call_tool("scan_sast", {})
+        assert missing.is_error
+        assert "target" in missing.content[0].text
+
+        wrong_type = await session.call_tool("scan_sast", {"target": 42})
+        assert wrong_type.is_error
+        assert "target" in wrong_type.content[0].text
+
+        # a schema-valid call still reaches the handler and is not an error
+        ok = await session.call_tool("check_tools", {})
+        assert not ok.is_error

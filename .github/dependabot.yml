@@ -30,11 +30,6 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    ignore:
-      # mcp 2 renames the Tool fields (inputSchema -> input_schema); moving to it
-      # needs a code change in argus/server.py, not a version bump.
-      - dependency-name: mcp
-        versions: [">=2"]
     groups:
       python-minor-and-patch:
         update-types: ["minor", "patch"]

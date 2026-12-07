@@ -173,7 +173,7 @@ async def test_stdio_client_discovers_tool_and_explains_secret_with_snippet():
                 "code_snippet": "token = placeholder",
             },
         )
-        assert not result.isError
+        assert not result.is_error
         explanation = json.loads(result.content[0].text)
         assert explanation["rotation_checklist"]
         assert explanation["code_snippet"] == "token = placeholder"
