@@ -584,7 +584,7 @@ const CONFIG_LANGUAGES = new Set(["spring-config", "html", "vue", "sql"]);
 // older copy of a rule with the same id (java-xxe, spring-csrf-disabled…), the shared version wins.
 const SHARED_DEFAULT_RULES = sharedRules(
   "cookies", "pii", "prototype-pollution", "header-injection", "vibe", "java", "rust", "go",
-  "migrations", "tls",
+  "migrations", "tls", "open-redirect",
 );
 const SHARED_IDS = new Set(SHARED_DEFAULT_RULES.map((r) => r.id));
 const DEFAULT_RULES: Rule[] = [...RULES.filter((r) => !SHARED_IDS.has(r.id)), ...SHARED_DEFAULT_RULES];

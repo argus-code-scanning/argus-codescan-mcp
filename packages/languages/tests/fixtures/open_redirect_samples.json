@@ -1,0 +1,596 @@
+[
+ {
+  "file": "app.js",
+  "code": "res.redirect(req.query.next)",
+  "rule": "js-open-redirect-express",
+  "confidence": "medium",
+  "guarded": false
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(301, req.query.returnTo)",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(`${req.body.next}`)",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "app.js",
+  "code": "response.redirect(req.params.target)",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "routes.ts",
+  "code": "res.redirect(req.headers.referer)",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(\"/dashboard\")",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(ALLOWED[req.query.next] || \"/\")",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(toLocalPath(req.query.next))",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.render(req.query.view)",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(request.args.get(\"next\"))",
+  "rule": "python-open-redirect-flask",
+  "confidence": "medium",
+  "guarded": false
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(request.args[\"next\"])",
+  "rule": "python-open-redirect-flask"
+ },
+ {
+  "file": "views.py",
+  "code": "return flask.redirect(request.form[\"url\"])",
+  "rule": "python-open-redirect-flask"
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(request.values.get('to'))",
+  "rule": "python-open-redirect-flask"
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(url_for(\"index\"))",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(\"/dashboard\")",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(next_url) if is_safe(next_url) else redirect(\"/\")",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return HttpResponseRedirect(request.GET[\"next\"])",
+  "rule": "python-open-redirect-django",
+  "confidence": "medium",
+  "guarded": false
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(request.GET.get(\"next\"))",
+  "rule": "python-open-redirect-django"
+ },
+ {
+  "file": "views.py",
+  "code": "return HttpResponsePermanentRedirect(request.POST[\"to\"])",
+  "rule": "python-open-redirect-django"
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(\"home\")",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return HttpResponseRedirect(reverse(\"dashboard\"))",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(nxt) if url_has_allowed_host_and_scheme(nxt, allowed) else redirect(\"/\")",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "response.sendRedirect(request.getParameter(\"to\"));",
+  "rule": "java-open-redirect-spring",
+  "confidence": "medium",
+  "guarded": false
+ },
+ {
+  "file": "Ctl.java",
+  "code": "return \"redirect:\" + request.getParameter(\"url\");",
+  "rule": "java-open-redirect-spring"
+ },
+ {
+  "file": "Ctl.java",
+  "code": "return new RedirectView(request.getParameter(\"next\"));",
+  "rule": "java-open-redirect-spring"
+ },
+ {
+  "file": "Ctl.java",
+  "code": "resp.sendRedirect(req.getHeader(\"X-Next\"));",
+  "rule": "java-open-redirect-spring"
+ },
+ {
+  "file": "Ctl.java",
+  "code": "return \"redirect:/dashboard\";",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "response.sendRedirect(\"/login\");",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "return \"redirect:/user/\" + id;",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "response.sendRedirect(ALLOWED.get(key));",
+  "rule": null
+ },
+ {
+  "file": "Account.cs",
+  "code": "return Redirect(returnUrl);",
+  "rule": "csharp-open-redirect-aspnet",
+  "confidence": "low",
+  "guarded": false
+ },
+ {
+  "file": "Account.cs",
+  "code": "Response.Redirect(returnUrl);",
+  "rule": "csharp-open-redirect-aspnet"
+ },
+ {
+  "file": "Account.cs",
+  "code": "return RedirectPermanent(target);",
+  "rule": "csharp-open-redirect-aspnet"
+ },
+ {
+  "file": "Account.cs",
+  "code": "return LocalRedirect(returnUrl);",
+  "rule": null
+ },
+ {
+  "file": "Account.cs",
+  "code": "if (Url.IsLocalUrl(returnUrl)) { return Redirect(returnUrl); }",
+  "rule": null
+ },
+ {
+  "file": "Account.cs",
+  "code": "return RedirectToAction(\"Index\", \"Home\");",
+  "rule": null
+ },
+ {
+  "file": "Account.cs",
+  "code": "return Redirect(\"/home\");",
+  "rule": null
+ },
+ {
+  "file": "Account.cs",
+  "code": "return Redirect(Url.Action(\"Index\", \"Home\"));",
+  "rule": null
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to params[:return_to]",
+  "rule": "ruby-open-redirect-rails",
+  "confidence": "medium",
+  "guarded": false
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to params[:url], allow_other_host: true",
+  "rule": "ruby-open-redirect-rails"
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to request.referer",
+  "rule": "ruby-open-redirect-rails"
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to root_path",
+  "rule": null
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_back fallback_location: root_path",
+  "rule": null
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to ALLOWED.fetch(params[:k], root_path)",
+  "rule": null
+ },
+ {
+  "file": "handler.go",
+  "code": "http.Redirect(w, r, r.URL.Query().Get(\"next\"), http.StatusFound)",
+  "rule": "go-open-redirect",
+  "confidence": "medium",
+  "guarded": false
+ },
+ {
+  "file": "handler.go",
+  "code": "http.Redirect(w, r, r.FormValue(\"next\"), http.StatusSeeOther)",
+  "rule": "go-open-redirect"
+ },
+ {
+  "file": "handler.go",
+  "code": "http.Redirect(w, r, r.Header.Get(\"X-Next\"), http.StatusFound)",
+  "rule": "go-open-redirect"
+ },
+ {
+  "file": "handler.go",
+  "code": "c.Redirect(http.StatusFound, c.Query(\"next\"))",
+  "rule": "go-open-redirect"
+ },
+ {
+  "file": "handler.go",
+  "code": "c.Redirect(http.StatusFound, c.QueryParam(\"next\"))",
+  "rule": "go-open-redirect"
+ },
+ {
+  "file": "handler.go",
+  "code": "http.Redirect(w, r, \"/home\", http.StatusFound)",
+  "rule": null
+ },
+ {
+  "file": "handler.go",
+  "code": "http.Redirect(w, r, allowed[key], http.StatusFound)",
+  "rule": null
+ },
+ {
+  "file": "handler.go",
+  "code": "c.Redirect(http.StatusFound, \"/dashboard\")",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "return \"redirect:\" + ALLOWED.get(request.getParameter(\"k\"));",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "response.sendRedirect(ALLOWED[request.getParameter(\"k\")]);",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "String url = request.getParameter(\"url\");",
+  "rule": null
+ },
+ {
+  "file": "Account.cs",
+  "code": "return RedirectToPage(\"/Index\");",
+  "rule": null
+ },
+ {
+  "file": "Account.cs",
+  "code": "app.UseHttpsRedirection();",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "nxt = request.GET.get(\"next\", \"/\")",
+  "rule": null
+ },
+ {
+  "file": "handler.go",
+  "code": "next := r.URL.Query().Get(\"next\")",
+  "rule": null
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to user_path(params[:id])",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.status(302).json({ next: req.query.next })",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.setHeader(\"Location\", req.query.next)",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "app.js",
+  "code": "res.writeHead(302, { Location: req.query.next })",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "views.py",
+  "code": "response.headers[\"Location\"] = request.args[\"next\"]",
+  "rule": "python-open-redirect-flask"
+ },
+ {
+  "file": "views.py",
+  "code": "response[\"Location\"] = request.GET[\"next\"]",
+  "rule": "python-open-redirect-django"
+ },
+ {
+  "file": "Ctl.java",
+  "code": "response.setHeader(\"Location\", request.getParameter(\"u\"));",
+  "rule": "java-open-redirect-spring"
+ },
+ {
+  "file": "handler.go",
+  "code": "w.Header().Set(\"Location\", r.URL.Query().Get(\"next\"))",
+  "rule": "go-open-redirect"
+ },
+ {
+  "file": "app.js",
+  "code": "res.setHeader(\"X-Next\", req.query.next)",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "response.headers[\"X-Next\"] = request.args[\"next\"]",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "response.setHeader(\"X-Next\", request.getParameter(\"u\"));",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.setHeader(\"Location\", \"/dashboard\")",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "response[\"Location\"] = \"/home\"",
+  "rule": null
+ },
+ {
+  "file": "handler.go",
+  "code": "w.Header().Set(\"Location\", \"/home\")",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(next.startsWith(\"/\") && !next.startsWith(\"//\") ? next : \"/\")",
+  "rule": null
+ },
+ {
+  "file": "handler.go",
+  "code": "if strings.HasPrefix(next, \"/\") && !strings.HasPrefix(next, \"//\") { http.Redirect(w, r, next, 302) }",
+  "rule": null
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to \"/dashboard\"",
+  "rule": null
+ },
+ {
+  "file": "Account.cs",
+  "code": "return Redirect(\"~/Home\");",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "if (req.query.next.startsWith(\"/\") && !req.query.next.startsWith(\"//\")) {\n  res.redirect(req.query.next);\n}",
+  "rule": "js-open-redirect-express",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "app.js",
+  "code": "if (ALLOWED_HOSTS.includes(new URL(req.query.next).hostname)) {\n  res.redirect(req.query.next);\n}",
+  "rule": "js-open-redirect-express",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "views.py",
+  "code": "if urlparse(request.args[\"next\"]).netloc == \"\":\n    return redirect(request.args[\"next\"])",
+  "rule": "python-open-redirect-flask",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "views.py",
+  "code": "if url_has_allowed_host_and_scheme(request.GET[\"next\"], allowed_hosts={request.get_host()}):\n    return redirect(request.GET[\"next\"])",
+  "rule": "python-open-redirect-django",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "Ctl.java",
+  "code": "if (request.getParameter(\"to\").startsWith(\"/\") && !request.getParameter(\"to\").startsWith(\"//\")) {\n    response.sendRedirect(request.getParameter(\"to\"));\n}",
+  "rule": "java-open-redirect-spring",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "Account.cs",
+  "code": "if (!Url.IsLocalUrl(returnUrl)) return BadRequest();\nreturn Redirect(returnUrl);",
+  "rule": "csharp-open-redirect-aspnet",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "if params[:return_to].start_with?(\"/\") && !params[:return_to].start_with?(\"//\")\n  redirect_to params[:return_to]\nend",
+  "rule": "ruby-open-redirect-rails",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "handler.go",
+  "code": "if strings.HasPrefix(r.URL.Query().Get(\"next\"), \"/\") && !strings.HasPrefix(r.URL.Query().Get(\"next\"), \"//\") {\n\thttp.Redirect(w, r, r.URL.Query().Get(\"next\"), http.StatusFound)\n}",
+  "rule": "go-open-redirect",
+  "confidence": "low",
+  "guarded": true
+ },
+ {
+  "file": "app.js",
+  "code": "const hosts = [\"a.example\"];\nres.redirect(req.query.next);",
+  "rule": "js-open-redirect-express",
+  "confidence": "medium",
+  "guarded": false
+ },
+ {
+  "file": "views.py",
+  "code": "# only works in safe mode\nreturn redirect(request.args[\"next\"])",
+  "rule": "python-open-redirect-flask",
+  "confidence": "medium",
+  "guarded": false
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to url_from(params[:return_to]) || root_path",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect('/posts/' + req.params.id)",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(`/users/${req.params.id}/edit`)",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(\"/item/\" + request.args[\"id\"])",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(\"/p/%s\" % request.GET[\"id\"])",
+  "rule": null
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to \"/posts/#{params[:id]}\"",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "response.sendRedirect(\"/item?id=\" + request.getParameter(\"id\"));",
+  "rule": null
+ },
+ {
+  "file": "handler.go",
+  "code": "http.Redirect(w, r, \"/items/\"+r.FormValue(\"id\"), http.StatusFound)",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(301, '/posts/' + req.params.id)",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect( '/posts/' + req.params.id )",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.setHeader(\"Location\", \"/posts/\" + req.params.id)",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(f\"/item/{request.args['id']}\")",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return HttpResponseRedirect(\"/p/\" + request.GET[\"id\"])",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "return \"redirect:/item/\" + request.getParameter(\"id\");",
+  "rule": null
+ },
+ {
+  "file": "handler.go",
+  "code": "c.Redirect(http.StatusFound, \"/items/\"+c.Query(\"id\"))",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(\"/\" + req.query.next)",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(`/${req.query.next}`)",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(\"https://\" + req.query.host)",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect( \"/\" + req.query.next )",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(\"/\" + request.args[\"next\"])",
+  "rule": "python-open-redirect-flask"
+ },
+ {
+  "file": "views.py",
+  "code": "return HttpResponseRedirect(\"/\" + request.GET[\"next\"])",
+  "rule": "python-open-redirect-django"
+ },
+ {
+  "file": "Ctl.java",
+  "code": "response.sendRedirect(\"/\" + request.getParameter(\"next\"));",
+  "rule": "java-open-redirect-spring"
+ },
+ {
+  "file": "Ctl.java",
+  "code": "return \"redirect:/\" + request.getParameter(\"next\");",
+  "rule": "java-open-redirect-spring"
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to \"/#{params[:next]}\"",
+  "rule": "ruby-open-redirect-rails"
+ },
+ {
+  "file": "handler.go",
+  "code": "http.Redirect(w, r, \"/\"+r.FormValue(\"next\"), http.StatusFound)",
+  "rule": "go-open-redirect"
+ }
+]

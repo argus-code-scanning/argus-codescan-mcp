@@ -21,6 +21,8 @@ on:
       - 'packages/languages/src/argus_languages/bundled_rules/go.yaml'
       - 'packages/languages/src/argus_languages/bundled_rules/migrations.yaml'
       - 'packages/languages/src/argus_languages/bundled_rules/tls.yaml'
+      - 'packages/languages/src/argus_languages/bundled_rules/open-redirect.yaml'
+      - 'packages/languages/tests/fixtures/open_redirect_samples.json'
   pull_request:
     branches: [main, dev]
     paths:
@@ -40,6 +42,8 @@ on:
       - 'packages/languages/src/argus_languages/bundled_rules/go.yaml'
       - 'packages/languages/src/argus_languages/bundled_rules/migrations.yaml'
       - 'packages/languages/src/argus_languages/bundled_rules/tls.yaml'
+      - 'packages/languages/src/argus_languages/bundled_rules/open-redirect.yaml'
+      - 'packages/languages/tests/fixtures/open_redirect_samples.json'
 
 defaults:
   run:

@@ -43,6 +43,7 @@ RULE_FILES = (
     "xpath.yaml",
     "migrations.yaml",
     "tls.yaml",
+    "open-redirect.yaml",
     "agent-rules.yaml",
     "shell.yaml",
     "powershell.yaml",
