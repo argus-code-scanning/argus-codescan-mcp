@@ -303,7 +303,7 @@ def test_one_finding_per_package_with_paths_and_fix(project: Path) -> None:
     assert set(by_pkg) == {"time", "nokogiri", "stdlib", "mocktail"}
 
     noko = by_pkg["nokogiri"]
-    assert noko.title == "nokogiri: 2 known vulnerabilities"
+    assert noko.title == "nokogiri 1.13.0: 2 known vulnerabilities"
     assert noko.severity == Severity.CRITICAL  # the most severe advisory
     assert noko.rule_id == "GHSA-noko-0002"
     assert noko.dependency_paths == ["loofah › nokogiri"]
@@ -312,13 +312,13 @@ def test_one_finding_per_package_with_paths_and_fix(project: Path) -> None:
     assert "MAL-" not in noko.description  # reported by the known-malicious check
 
     time = by_pkg["time"]
-    assert time.title == "time: Segmentation fault in time"
+    assert time.title == "time 0.1.43: Segmentation fault in time"
     assert time.version == "0.1.43" and time.file == "rust/Cargo.lock"
     assert "(via chrono)" in time.description
     assert "cargo update -p time --precise 0.2.23" in time.fix_guidance
 
     go = by_pkg["stdlib"]
-    assert go.title == "Go toolchain: net/http issue"
+    assert go.title == "Go toolchain 1.22.1: net/http issue"
     assert go.severity == Severity.LOW  # from the GHSA alias
     assert go.fix_guidance == "Build with Go 1.22.4 or later (set `toolchain go1.22.4` in go.mod)."
 

@@ -769,7 +769,9 @@ function toFinding(pkg: Pkg, advisories: [string, OsvRecord][], related: Map<str
     how = graph.direct.has(pkg.name) ? "direct dependency" : paths.length ? `via ${paths[0].split(ARROW).slice(0, -1).join(ARROW)}` : "transitive dependency";
   }
   const summary = top.record.summary?.trim() || `Known vulnerability ${top.id}`;
-  const label = isToolchain(pkg) ? "Go toolchain" : pkg.name;
+  // The version is in the title: one lockfile can hold several versions of a package
+  // (minimist 0.0.8 and 1.2.5), and each gets its own finding.
+  const label = `${isToolchain(pkg) ? "Go toolchain" : pkg.name} ${pkg.version}`;
   const ids = scored.map((s) => s.id);
   const shown = ids.slice(0, 5).join(", ") + (ids.length > 5 ? ` and ${ids.length - 5} more` : "");
   return {

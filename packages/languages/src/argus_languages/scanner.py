@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import re
+import warnings
 from bisect import bisect_right
 from pathlib import Path
 
@@ -50,12 +51,23 @@ COMMENT_PREFIX: dict[str, tuple[str, ...]] = {
 }
 
 
+def _parse_python(content: str) -> ast.Module | None:
+    """Parse scanned Python without running it. Invalid escapes like "\\:" in the project's
+    strings make Python print a SyntaxWarning; that is the project's style, not scan output."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            warnings.simplefilter("ignore", DeprecationWarning)  # Python 3.10/3.11 name
+            return ast.parse(content)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+
+
 def _python_inert_string_lines(content: str) -> set[int]:
     """Lines of Python string literals that are statements on their own (docstrings and
     string "comments"). They never run, so they are documentation, not code."""
-    try:
-        tree = ast.parse(content)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+    tree = _parse_python(content)
+    if tree is None:
         return set()
     lines: set[int] = set()
     for node in ast.walk(tree):
@@ -133,8 +145,14 @@ def _scan_content(
         markers.append(parse_ignore(line) or pending)
         pending = None
 
+    # Minified and bundled JS (app.min.js, vendor.bundle.js, 123.chunk.js) is library or build
+    # output, not code the project wrote: eval, innerHTML and regex matches there are the
+    # library's. Only rules that must not be silenced still run there: leaked keys and malware.
+    generated = context == "generated"
     for rule in rules:
         if not _rule_applies(rule, language) or not rule.applies_to_path(relative):
+            continue
+        if generated and rule.context_sensitive and rule.allow_inline_ignore:
             continue
 
         skip_docs = docstrings if rule.allow_inline_ignore else set()
@@ -206,7 +224,7 @@ def _scan_content(
                     context=finding_context,
                 )
             )
-    if include_regex_analysis:
+    if include_regex_analysis and not generated:
         regex_findings = _regex_dos_findings(relative, language, content)
     else:
         regex_findings = []
@@ -477,10 +495,7 @@ def _regex_dos_findings(relative: str, language: str, content: str) -> list[Find
     lines = content.splitlines()
 
     if language == "python":
-        try:
-            tree = ast.parse(content)
-        except (SyntaxError, ValueError, RecursionError, MemoryError):
-            tree = None
+        tree = _parse_python(content)
         if tree is not None:
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):

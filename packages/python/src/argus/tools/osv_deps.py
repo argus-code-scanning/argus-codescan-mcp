@@ -177,7 +177,9 @@ def _finding(
             how = "transitive dependency"
     summary = str(top.get("summary") or "").strip() or f"Known vulnerability {top_id}"
     count = len(scored)
-    name = "Go toolchain" if _go_toolchain(package) else package.name
+    # The version is in the title: one lockfile can hold several versions of a package
+    # (minimist 0.0.8 and 1.2.5), and each gets its own finding.
+    name = f"{'Go toolchain' if _go_toolchain(package) else package.name} {package.version}"
     title = f"{name}: {summary}" if count == 1 else f"{name}: {count} known vulnerabilities"
     ids = [vuln_id for _, vuln_id, _ in scored]
     shown = ", ".join(ids[:5]) + (f" and {count - 5} more" if count > 5 else "")

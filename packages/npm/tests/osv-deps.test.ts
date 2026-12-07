@@ -211,7 +211,7 @@ describe("OSV dependency check", () => {
     const byPkg = Object.fromEntries(result.findings.map((f) => [f.package, f]));
     expect(Object.keys(byPkg).sort()).toEqual(["mocktail", "nokogiri", "stdlib", "time"]);
 
-    expect(byPkg.nokogiri.title).toBe("nokogiri: 2 known vulnerabilities");
+    expect(byPkg.nokogiri.title).toBe("nokogiri 1.13.0: 2 known vulnerabilities");
     expect(byPkg.nokogiri.severity).toBe("critical");
     expect(byPkg.nokogiri.paths).toEqual(["loofah › nokogiri"]);
     expect(byPkg.nokogiri.fix).toMatch(/^Upgrade nokogiri to 1\.16\.5: update loofah/);
@@ -221,7 +221,7 @@ describe("OSV dependency check", () => {
     expect(byPkg.time.description).toContain("(via chrono)");
     expect(byPkg.time.fix).toContain("cargo update -p time --precise 0.2.23");
 
-    expect(byPkg.stdlib.title).toBe("Go toolchain: net/http issue");
+    expect(byPkg.stdlib.title).toBe("Go toolchain 1.22.1: net/http issue");
     expect(byPkg.stdlib.severity).toBe("low");
     expect(byPkg.stdlib.fix).toBe("Build with Go 1.22.4 or later (set `toolchain go1.22.4` in go.mod).");
 

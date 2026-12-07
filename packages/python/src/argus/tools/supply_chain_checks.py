@@ -470,7 +470,10 @@ def _base_name(node: ast.expr) -> str:
 def setup_py_findings(text: str, relative: str) -> list[Finding]:
     """Command overrides in setup.py. Parsed with ``ast``: nothing is executed."""
     try:
-        tree = ast.parse(text)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            warnings.simplefilter("ignore", DeprecationWarning)
+            tree = ast.parse(text)
     except (SyntaxError, ValueError):
         return []
     findings = []
@@ -539,7 +542,10 @@ def _pth_line_is_dangerous(code: str, depth: int = 0) -> bool:
     if _PTH_DANGER.search(code):
         return True
     try:
-        tree = ast.parse(code)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            warnings.simplefilter("ignore", DeprecationWarning)
+            tree = ast.parse(code)
     except (SyntaxError, ValueError):
         return bool(re.search(r"\b(?:exec|eval|compile)\s*\(", code))
     for node in ast.walk(tree):
