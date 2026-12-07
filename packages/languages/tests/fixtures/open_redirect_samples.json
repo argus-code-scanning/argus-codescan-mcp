@@ -472,5 +472,125 @@
   "file": "sessions_controller.rb",
   "code": "redirect_to url_from(params[:return_to]) || root_path",
   "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect('/posts/' + req.params.id)",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(`/users/${req.params.id}/edit`)",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(\"/item/\" + request.args[\"id\"])",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(\"/p/%s\" % request.GET[\"id\"])",
+  "rule": null
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to \"/posts/#{params[:id]}\"",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "response.sendRedirect(\"/item?id=\" + request.getParameter(\"id\"));",
+  "rule": null
+ },
+ {
+  "file": "handler.go",
+  "code": "http.Redirect(w, r, \"/items/\"+r.FormValue(\"id\"), http.StatusFound)",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(301, '/posts/' + req.params.id)",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect( '/posts/' + req.params.id )",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.setHeader(\"Location\", \"/posts/\" + req.params.id)",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(f\"/item/{request.args['id']}\")",
+  "rule": null
+ },
+ {
+  "file": "views.py",
+  "code": "return HttpResponseRedirect(\"/p/\" + request.GET[\"id\"])",
+  "rule": null
+ },
+ {
+  "file": "Ctl.java",
+  "code": "return \"redirect:/item/\" + request.getParameter(\"id\");",
+  "rule": null
+ },
+ {
+  "file": "handler.go",
+  "code": "c.Redirect(http.StatusFound, \"/items/\"+c.Query(\"id\"))",
+  "rule": null
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(\"/\" + req.query.next)",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(`/${req.query.next}`)",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect(\"https://\" + req.query.host)",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "app.js",
+  "code": "res.redirect( \"/\" + req.query.next )",
+  "rule": "js-open-redirect-express"
+ },
+ {
+  "file": "views.py",
+  "code": "return redirect(\"/\" + request.args[\"next\"])",
+  "rule": "python-open-redirect-flask"
+ },
+ {
+  "file": "views.py",
+  "code": "return HttpResponseRedirect(\"/\" + request.GET[\"next\"])",
+  "rule": "python-open-redirect-django"
+ },
+ {
+  "file": "Ctl.java",
+  "code": "response.sendRedirect(\"/\" + request.getParameter(\"next\"));",
+  "rule": "java-open-redirect-spring"
+ },
+ {
+  "file": "Ctl.java",
+  "code": "return \"redirect:/\" + request.getParameter(\"next\");",
+  "rule": "java-open-redirect-spring"
+ },
+ {
+  "file": "sessions_controller.rb",
+  "code": "redirect_to \"/#{params[:next]}\"",
+  "rule": "ruby-open-redirect-rails"
+ },
+ {
+  "file": "handler.go",
+  "code": "http.Redirect(w, r, \"/\"+r.FormValue(\"next\"), http.StatusFound)",
+  "rule": "go-open-redirect"
  }
 ]

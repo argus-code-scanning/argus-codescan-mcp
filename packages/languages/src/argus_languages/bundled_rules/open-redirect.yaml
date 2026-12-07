@@ -8,6 +8,11 @@
 # out of reach, and so are allowlist lookups and sanitiser calls wrapped around the value. That
 # trade-off is deliberate: missing a few cases beats flagging every validated redirect.
 #
+# A destination that starts with a literal local path is the app's own page, so it is not
+# flagged: "/posts/" + id, `/users/${id}/edit`, "/item?id=" + id. The literal has to be "/"
+# plus a path character: a bare "/" + next still fires, because "/" + "/evil.example" is
+# //evil.example, another host, and so does "https://" + host.
+#
 # guarded_by covers the case the single line cannot: when the file also holds a safety check (a
 # relative-path test, a host comparison, an allowlist lookup, or the framework's own helper), the
 # finding is kept at low confidence, as #196 asks, because the check may or may not cover that line.
@@ -18,7 +23,7 @@
 - id: js-open-redirect-express
   title: 'Open redirect — Express redirects to a request value (query, body, params, headers)'
   severity: medium
-  pattern: '\bres(?:ponse)?\.redirect\s*\(\s*(?:\d{3}\s*,\s*)?[^,()\[\n]*\breq(?:uest)?\.(?:query|body|params|headers|cookies)\b|\bres(?:ponse)?\.(?:setHeader|set|header|append)\s*\(\s*["''`][Ll]ocation["''`]\s*,\s*[^,)\[\n]*\breq(?:uest)?\.(?:query|body|params|headers|cookies)\b|\.writeHead\s*\(\s*\d{3}\s*,\s*\{[^}\n]*["'']?[Ll]ocation["'']?\s*:\s*[^,}\n]*\breq(?:uest)?\.(?:query|body|params)\b'
+  pattern: '\bres(?:ponse)?\.redirect\s*\((?!\s*(?:\d{3}\s*,\s*)?["''`]/[\w-])\s*(?:\d{3}\s*,\s*)?[^,()\[\n]*\breq(?:uest)?\.(?:query|body|params|headers|cookies)\b|\bres(?:ponse)?\.(?:setHeader|set|header|append)\s*\(\s*["''`][Ll]ocation["''`]\s*,(?!\s*["''`]/[\w-])\s*[^,)\[\n]*\breq(?:uest)?\.(?:query|body|params|headers|cookies)\b|\.writeHead\s*\(\s*\d{3}\s*,\s*\{[^}\n]*["'']?[Ll]ocation["'']?\s*:(?!\s*["''`]/[\w-])\s*[^,}\n]*\breq(?:uest)?\.(?:query|body|params)\b'
   languages: [javascript, typescript]
   guarded_by: '\.startsWith\(\s*[\"''`]//?[\"''`]\s*\)|\.host(?:name)?\s*[!=]==?|[!=]==?\s*[\w.]+\.host(?:name)?\b|\b(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)\w*\.(?:includes|has|indexOf)\s*\('
   fix_guidance: >-
@@ -28,7 +33,7 @@
 - id: python-open-redirect-flask
   title: 'Open redirect — Flask redirect() to a request value (args, form, values)'
   severity: medium
-  pattern: '\b(?:flask\.)?redirect\s*\(\s*[^,()\[\n]*\brequest\.(?:args|form|values|headers|cookies|referrer)\b|\b\w+\.headers\s*\[\s*["''][Ll]ocation["'']\s*\]\s*=(?!=)[^=\n]*\brequest\.(?:args|form|values|headers|cookies)\b'
+  pattern: '\b(?:flask\.)?redirect\s*\((?!\s*(?:[fFrR]{1,2})?["'']/[\w-])\s*[^,()\[\n]*\brequest\.(?:args|form|values|headers|cookies|referrer)\b|\b\w+\.headers\s*\[\s*["''][Ll]ocation["'']\s*\]\s*=(?!=)(?!\s*(?:[fFrR]{1,2})?["'']/[\w-])[^=\n]*\brequest\.(?:args|form|values|headers|cookies)\b'
   languages: [python]
   guarded_by: '\bis_safe_url\b|\burl_has_allowed_host_and_scheme\b|\.netloc\b|\.startswith\(\s*[\"'']//?[\"'']\s*\)|\bin\s+(?:self\.)?(?:(?:ALLOWED|allowed|SAFE|safe|TRUSTED|trusted)_\w+|(?:ALLOW|allow|WHITE|white)_?(?:LIST|list)\w*)'
   fix_guidance: >-
@@ -38,7 +43,7 @@
 - id: python-open-redirect-django
   title: 'Open redirect — Django redirect to a request value (request.GET / POST / META)'
   severity: medium
-  pattern: '\b(?:HttpResponse(?:Permanent)?Redirect|redirect)\s*\(\s*[^,()\[\n]*\b(?:self\.)?request\.(?:GET|POST|META)\b|\b\w+\s*\[\s*["''][Ll]ocation["'']\s*\]\s*=(?!=)[^=\n]*\b(?:self\.)?request\.(?:GET|POST|META)\b'
+  pattern: '\b(?:HttpResponse(?:Permanent)?Redirect|redirect)\s*\((?!\s*(?:[fFrR]{1,2})?["'']/[\w-])\s*[^,()\[\n]*\b(?:self\.)?request\.(?:GET|POST|META)\b|\b\w+\s*\[\s*["''][Ll]ocation["'']\s*\]\s*=(?!=)(?!\s*(?:[fFrR]{1,2})?["'']/[\w-])[^=\n]*\b(?:self\.)?request\.(?:GET|POST|META)\b'
   languages: [python]
   guarded_by: '\bis_safe_url\b|\burl_has_allowed_host_and_scheme\b|\.netloc\b|\.startswith\(\s*[\"'']//?[\"'']\s*\)|\bin\s+(?:self\.)?(?:(?:ALLOWED|allowed|SAFE|safe|TRUSTED|trusted)_\w+|(?:ALLOW|allow|WHITE|white)_?(?:LIST|list)\w*)'
   fix_guidance: >-
@@ -48,7 +53,7 @@
 - id: java-open-redirect-spring
   title: 'Open redirect — Spring / Servlet redirect to a request parameter or header'
   severity: medium
-  pattern: '\bsendRedirect\s*\(\s*[^,()\[\n]*\b\w+\.(?:getParameter|getHeader|getQueryString)\b|["'']redirect:[^"''\n]*["'']\s*\+\s*[^;()\[\n]*\b\w+\.(?:getParameter|getHeader)\s*\(|\bnew\s+RedirectView\s*\(\s*[^,()\[\n]*\b\w+\.(?:getParameter|getHeader)\s*\(|\.(?:setHeader|addHeader)\s*\(\s*["''][Ll]ocation["'']\s*,\s*[^,)\[\n]*\b\w+\.(?:getParameter|getHeader)\s*\('
+  pattern: '\bsendRedirect\s*\((?!\s*"/[\w-])\s*[^,()\[\n]*\b\w+\.(?:getParameter|getHeader|getQueryString)\b|["'']redirect:(?!/[\w-])[^"''\n]*["'']\s*\+\s*[^;()\[\n]*\b\w+\.(?:getParameter|getHeader)\s*\(|\bnew\s+RedirectView\s*\((?!\s*"/[\w-])\s*[^,()\[\n]*\b\w+\.(?:getParameter|getHeader)\s*\(|\.(?:setHeader|addHeader)\s*\(\s*["''][Ll]ocation["'']\s*,(?!\s*"/[\w-])\s*[^,)\[\n]*\b\w+\.(?:getParameter|getHeader)\s*\('
   languages: [java, kotlin, jsp]
   guarded_by: '\.startsWith\(\s*[\"'']//?[\"'']\s*\)|\.getHost\s*\(\s*\)|\.host\s*[!=]=|\bUrlUtils\.is(?:ValidRedirect|Absolute)Url\b|\b(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)\w*\.contains(?:Key)?\s*\('
   fix_guidance: >-
@@ -70,7 +75,7 @@
 - id: ruby-open-redirect-rails
   title: 'Open redirect — Rails redirect_to a params or request value'
   severity: medium
-  pattern: '\bredirect_to\s*\(?\s*[^,()\[\n]*\b(?:params\s*\[|request\.(?:params|query_parameters|referer|referrer)\b)'
+  pattern: '\bredirect_to(?!\s*\(?\s*["'']/[\w-])\s*\(?\s*[^,()\[\n]*\b(?:params\s*\[|request\.(?:params|query_parameters|referer|referrer)\b)'
   languages: [ruby]
   guarded_by: '\burl_from\s*\(|allow_other_host:\s*false|only_path:\s*true|\.start_with\?\s*\(?\s*[\"'']//?[\"'']|\.host\s*[!=]=|\b(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)\w*\.include\?'
   fix_guidance: >-
@@ -80,7 +85,7 @@
 - id: go-open-redirect
   title: 'Open redirect — Go redirects to a request value (net/http, Gin, Echo)'
   severity: medium
-  pattern: '\bhttp\.Redirect\s*\(\s*[\w.]+\s*,\s*[\w.]+\s*,\s*[^,\n]*\b\w+\.(?:FormValue|PostFormValue|Referer\s*\(\s*\)|URL\.Query\s*\(\s*\)\.Get|Header\.Get|URL\.RawQuery)\b|\b\w+\.Redirect\s*\(\s*(?:http\.Status\w+|\d{3})\s*,\s*[^,\n]*\b\w+\.(?:Query|DefaultQuery|QueryParam|PostForm|FormValue|GetHeader)\s*\(|\.Header\(\)\.(?:Set|Add)\s*\(\s*"[Ll]ocation"\s*,\s*[^,\n]*\b\w+\.(?:FormValue|PostFormValue|URL\.Query\s*\(\s*\)\.Get|Header\.Get)\b'
+  pattern: '\bhttp\.Redirect\s*\(\s*[\w.]+\s*,\s*[\w.]+\s*,(?!\s*["`]/[\w-])\s*[^,\n]*\b\w+\.(?:FormValue|PostFormValue|Referer\s*\(\s*\)|URL\.Query\s*\(\s*\)\.Get|Header\.Get|URL\.RawQuery)\b|\b\w+\.Redirect\s*\(\s*(?:http\.Status\w+|\d{3})\s*,(?!\s*["`]/[\w-])\s*[^,\n]*\b\w+\.(?:Query|DefaultQuery|QueryParam|PostForm|FormValue|GetHeader)\s*\(|\.Header\(\)\.(?:Set|Add)\s*\(\s*"[Ll]ocation"\s*,(?!\s*["`]/[\w-])\s*[^,\n]*\b\w+\.(?:FormValue|PostFormValue|URL\.Query\s*\(\s*\)\.Get|Header\.Get)\b'
   languages: [go]
   guarded_by: 'strings\.HasPrefix\s*\([^\n]*?,\s*\"//?\"\s*\)|\.Hostname\s*\(\s*\)|\.Host\s*[!=]=|\.IsAbs\s*\(\s*\)|\b(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)\w*\s*\[|slices\.Contains\s*\(\s*(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)'
   fix_guidance: >-
