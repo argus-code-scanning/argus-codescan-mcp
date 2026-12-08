@@ -669,7 +669,12 @@ def _literal_regex_patterns(line: str, language: str) -> list[str]:
         if end >= len(line):
             continue
         try:
-            value = ast.literal_eval(line[position : end + 1])
+            # A JS/Java escape such as "\:" is valid there but makes Python print a
+            # SyntaxWarning when it reads the literal; that would end up in scan output.
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)
+                warnings.simplefilter("ignore", DeprecationWarning)  # Python 3.10/3.11 name
+                value = ast.literal_eval(line[position : end + 1])
         except (SyntaxError, ValueError):
             continue
         if isinstance(value, str):

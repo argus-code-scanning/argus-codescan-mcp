@@ -284,6 +284,25 @@ def test_python_with_invalid_escapes_scans_quietly(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    ("name", "code"),
+    [
+        ("app.js", 'const re = new RegExp("^C\\:(a+)+$");\n'),
+        ("App.java", 'Pattern p = Pattern.compile("^C\\:(a+)+$");\n'),
+    ],
+)
+def test_js_and_java_regex_literals_scan_quietly(tmp_path: Path, name: str, code: str) -> None:
+    """The ReDoS check reads regex literals with ast.literal_eval; "\\:" must not print
+    a SyntaxWarning into scan output."""
+    import warnings
+
+    _write(tmp_path, name, code)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        scan_path(tmp_path)
+    assert not [w for w in caught if issubclass(w.category, (SyntaxWarning, DeprecationWarning))]
+
+
+@pytest.mark.parametrize(
     ("relative", "expected"),
     [
         ("public/assets/vendors/general/gmaps/gmaps.js", "generated"),
