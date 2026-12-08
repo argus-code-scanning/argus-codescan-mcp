@@ -1,7 +1,8 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { pathContext } from "../src/scanners/noise.js";
 import { runNativeSast } from "../src/scanners/native-sast.js";
 
 let root: string;
@@ -71,5 +72,44 @@ describe("native SAST in minified and bundled JS", () => {
     root = await mkdtemp(join(tmpdir(), "argus-bundle-"));
     await writeFile(join(root, "app.js"), BUNDLE);
     expect((await runNativeSast(root)).findings.length).toBeGreaterThan(0);
+  });
+});
+
+describe("native SAST in libraries copied into the repo", () => {
+  const LIB = 'function r(e){return eval(e)}\nel.innerHTML = html;\nchild_process.exec("ls " + dir);\n';
+  const put = async (rel: string, text: string) => {
+    await mkdir(dirname(join(root as string, rel)), { recursive: true });
+    await writeFile(join(root as string, rel), text);
+  };
+
+  it.each([
+    ["public/assets/vendors/general/gmaps/gmaps.js", "generated"],
+    ["static/plugins/select2/select2.js", "generated"],
+    ["bower_components/moment/moment.js", "generated"],
+    ["public/assets/vendors/jasmine/spec/jasmine-html.js", "generated"],
+    ["app/Models/Vendors/Vendor.php", undefined],
+    ["src/plugins/auth.js", undefined],
+    ["lib/utils.js", undefined],
+  ])("pathContext(%s) is %s", (rel, expected) => {
+    expect(pathContext(rel)).toBe(expected);
+  });
+
+  it("skips ordinary rules in a library folder with its own package.json or bower.json", async () => {
+    root = await mkdtemp(join(tmpdir(), "argus-vendored-"));
+    await put("public/assets/js/sweetalert2/package.json", '{"name":"sweetalert2"}\n');
+    await put("public/assets/js/sweetalert2/src/renderActions.js", LIB);
+    await put("public/assets/js/bootstrap-select/.bower.json", '{"name":"x"}\n');
+    await put("public/assets/js/bootstrap-select/js/bootstrap-select.js", LIB);
+    expect((await runNativeSast(root)).findings).toEqual([]);
+  });
+
+  it("still scans the app's own files next to a vendored library", async () => {
+    root = await mkdtemp(join(tmpdir(), "argus-vendored-"));
+    await put("package.json", '{"name":"app"}\n');
+    await put("public/assets/js/sweetalert2/package.json", '{"name":"sweetalert2"}\n');
+    await put("public/assets/js/init.js", LIB);
+    await put("src/app.js", LIB);
+    const files = new Set((await runNativeSast(root)).findings.map((f) => (f.file ?? "").split("\\").join("/")));
+    expect([...files].sort()).toEqual(["public/assets/js/init.js", "src/app.js"]);
   });
 });

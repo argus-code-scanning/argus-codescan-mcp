@@ -222,11 +222,20 @@ async def run_osv_dependency_check(target: str) -> ScanResult:
     covered: dict[str, int] = {}
     todo: dict[Package, list[tuple[str, int]]] = {}
     for package, locations in packages.items():
-        tool = covered_elsewhere(package, [loc for loc, _ in locations])
-        if tool:
-            covered[tool] = covered.get(tool, 0) + 1
-        else:
-            todo[package] = locations
+        # Decided per lockfile: npm audit reads package-lock.json but not yarn.lock, so in a
+        # project with both, OSV checks only the yarn.lock copy and nothing is reported twice.
+        remaining: list[tuple[str, int]] = []
+        handed_to = ""
+        for location in locations:
+            tool = covered_elsewhere(package, [location[0]])
+            if tool:
+                handed_to = tool
+            else:
+                remaining.append(location)
+        if handed_to:
+            covered[handed_to] = covered.get(handed_to, 0) + 1
+        if remaining:
+            todo[package] = remaining
     if covered:
         result.metadata["covered_by"] = covered
     if not todo:

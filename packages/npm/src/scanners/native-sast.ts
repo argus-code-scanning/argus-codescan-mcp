@@ -9,6 +9,7 @@ import {
   IGNORE_HINT,
   type IgnoreMarker,
   downgrade,
+  inVendoredLibrary,
   markerCovers,
   parseIgnore,
   pathContext,
@@ -642,6 +643,7 @@ export async function runNativeSast(
 
   const files: string[] = [];
   walkFiles(target, files);
+  const libraryFolders = new Map<string, boolean>();
 
   if (files.length === 0) {
     result.errors.push("No source files found to scan");
@@ -658,8 +660,10 @@ export async function runNativeSast(
     }
     const lines = content.split("\n");
     const scanSource = lines.map((line) => (isComment(line, lang) ? "" : line)).join("\n");
-    const rel = relative(lstatSync(target).isDirectory() ? target : dirname(target), file);
-    const context = pathContext(rel);
+    const isDir = lstatSync(target).isDirectory();
+    const rel = relative(isDir ? target : dirname(target), file);
+    const posixRel = rel.split(sep).join("/");
+    const context = isDir && inVendoredLibrary(target, posixRel, libraryFolders) ? "generated" : pathContext(rel);
     let pending: IgnoreMarker | undefined; // from a comment-only line just above
 
     const markers: Array<IgnoreMarker | undefined> = [];
@@ -674,9 +678,10 @@ export async function runNativeSast(
       pending = undefined;
     }
 
-    // Minified and bundled JS (app.min.js, vendor.bundle.js, 123.chunk.js) is library or build
-    // output, not code the project wrote: eval, innerHTML and regex matches there are the
-    // library's. Only rules that can't be silenced (leaked keys) still run there.
+    // Minified and bundled JS (app.min.js, vendor.bundle.js, 123.chunk.js) and libraries copied
+    // into the repo (public/assets/vendors/..., bower_components/) are not code the project
+    // wrote: eval, innerHTML and regex matches there are the library's. Only rules that can't be
+    // silenced (leaked keys) still run there.
     const generated = context === "generated";
     for (const rule of rules) {
       if (generated && rule.inlineIgnore !== false) continue;

@@ -375,3 +375,30 @@ def test_fix_advice_per_ecosystem(ecosystem: str, direct_hint: str) -> None:
     assert osv_deps.fix_advice(package, "2.0.0", ["lodash"], unfixed=1).endswith(
         "1 advisory has no fix yet."
     )
+
+
+def test_npm_audit_takes_package_lock_but_not_yarn_lock(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A project with both lockfiles: npm audit reports the package-lock.json copy, so OSV
+    checks only the yarn.lock copy instead of reporting the same advisories twice."""
+    web = project / "web"
+    web.mkdir()
+    (web / "package-lock.json").write_text(
+        '{"name": "web", "lockfileVersion": 3, "packages": {'
+        '"": {"dependencies": {"nokogiri": "1.13.0"}},'
+        '"node_modules/nokogiri": {"version": "1.13.0"}}}\n'
+    )
+    (web / "yarn.lock").write_text(
+        'nokogiri@1.13.0:\n  version "1.13.0"\n  resolved "https://r/n.tgz"\n'
+    )
+    monkeypatch.setattr(osv_deps, "is_tool_available", lambda tool: tool == "npm")
+    monkeypatch.setattr(
+        mp,
+        "query_vulnerability_ids",
+        lambda packages: {p: ["GHSA-noko-0002"] for p in packages if p.ecosystem == "npm"},
+    )
+    result = asyncio.run(osv_deps.run_osv_dependency_check(str(project)))
+    npm_files = sorted(f.file for f in result.findings if f.package == "nokogiri")
+    assert npm_files == ["web/yarn.lock"]
+    assert result.metadata["covered_by"] == {"npm audit": 1}

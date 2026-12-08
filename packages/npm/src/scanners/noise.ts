@@ -5,7 +5,8 @@
  * - rule confidence: low-confidence matches do not trigger --fail-on by default
  */
 
-import { isAbsolute, relative, sep } from "node:path";
+import { existsSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, sep } from "node:path";
 import type { Finding, FindingContext, ScanResult, Severity } from "./types.js";
 
 const TEST_DIRS = new Set([
@@ -18,11 +19,57 @@ const TEST_FILE_RE =
   /(^test_.+\.py$|_test\.(py|go)$|\.(test|spec)\.[cm]?[jt]sx?$|(Test|Tests|IT)\.(java|kt|cs)$|_spec\.rb$|Test\.php$)/;
 const GENERATED_FILE_RE = /\.(min|bundle|chunk)\.[cm]?js$/;
 
-/** "test", "docs", "generated" or undefined for a path relative to the scan root. */
+// Third-party code copied into the repo; same lists as argus-languages noise.py.
+const LIBRARY_DIRS = new Set(["bower_components", "jspm_packages", "web_modules", "third_party", "third-party"]);
+// Served to the browser as-is. Inside them, vendor/plugins/lib folders are copied-in libraries
+// (public/assets/vendors/ in a bought admin theme); elsewhere the names can be the app's own code.
+const WEB_ASSET_DIRS = new Set(["public", "static", "assets", "wwwroot", "www", "htdocs", "public_html"]);
+const ASSET_LIBRARY_DIRS = new Set(["vendor", "vendors", "plugins", "libs", "lib"]);
+const LIBRARY_MANIFESTS = ["package.json", "bower.json", ".bower.json"];
+
+function libraryDirs(dirs: string[]): boolean {
+  if (dirs.some((d) => LIBRARY_DIRS.has(d))) return true;
+  return dirs.some((d, i) => ASSET_LIBRARY_DIRS.has(d) && dirs.slice(0, i).some((a) => WEB_ASSET_DIRS.has(a)));
+}
+
+/**
+ * True when `relativePath` sits in a library folder copied into a web-asset folder: a folder
+ * below public/, static/, assets/ ... with its own package.json or bower.json. `cache` keeps
+ * the answer per folder so each one is checked once.
+ */
+export function inVendoredLibrary(root: string, relativePath: string, cache: Map<string, boolean>): boolean {
+  const parts = relativePath.split(/[\\/]+/).filter(Boolean).slice(0, -1);
+  const lowered = parts.map((p) => p.toLowerCase());
+  for (let i = 1; i < parts.length; i++) {
+    if (!lowered.slice(0, i).some((d) => WEB_ASSET_DIRS.has(d))) continue;
+    const folder = parts.slice(0, i + 1).join("/");
+    let hit = cache.get(folder);
+    if (hit === undefined) {
+      hit = LIBRARY_MANIFESTS.some((name) => {
+        const file = join(root, folder, name);
+        try {
+          return existsSync(file) && statSync(file).isFile();
+        } catch {
+          return false;
+        }
+      });
+      cache.set(folder, hit);
+    }
+    if (hit) return true;
+  }
+  return false;
+}
+
+/**
+ * "test", "docs", "generated" or undefined for a path relative to the scan root. "generated"
+ * covers minified/bundled JS and folders of third-party libraries (bower_components/, public/assets/vendors/).
+ */
 export function pathContext(relativePath: string): FindingContext | undefined {
   const parts = relativePath.split(/[\\/]+/).filter(Boolean);
   const name = parts.pop() ?? "";
   const dirs = parts.map((p) => p.toLowerCase());
+  // Library code first: a vendored library's own tests are still the library's.
+  if (libraryDirs(dirs)) return "generated";
   if (dirs.some((d) => TEST_DIRS.has(d)) || TEST_FILE_RE.test(name)) return "test";
   if (GENERATED_FILE_RE.test(name)) return "generated";
   if (dirs.some((d) => DOCS_DIRS.has(d))) return "docs";
