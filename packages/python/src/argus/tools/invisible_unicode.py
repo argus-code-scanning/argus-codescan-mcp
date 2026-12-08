@@ -16,11 +16,13 @@ AI agent rules files (CLAUDE.md, AGENTS.md, .cursorrules, ...) are left to the
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
 from argus_languages.discover import SKIP_DIRS, discover_files
+from argus_languages.noise import in_vendored_library, path_context
 
 from argus.models import Finding, ScanType, Severity
 
@@ -28,6 +30,15 @@ TOOL = "argus-malware"
 MARKDOWN_SUFFIXES = (".md", ".mdx", ".markdown")
 AGENT_RULES_LANGUAGE = "agent-rules"
 PRIVATE_USE_RUN = 10
+# Translation files: zero-width joiners are part of how Khmer, Indic and Arabic text is written.
+_LOCALE_DIRS = frozenset({"locale", "locales", "i18n", "l10n", "lang", "langs", "translations"})
+# The file name ends in a language code: defaults-kh_KM.js, messages.fr.json, en-US.yml, fr.json.
+_LOCALE_STEM = re.compile(
+    r"(?:^|[-_.])[a-z]{2,3}[-_](?:[A-Z]{2}|[A-Z][a-z]{3})$|(?:^|[-_.])[a-z]{2}$"
+)
+_LOCALE_SUFFIXES = frozenset(
+    {".js", ".cjs", ".mjs", ".json", ".yml", ".yaml", ".po", ".properties", ".xml"}
+)
 
 BIDI = frozenset(range(0x202A, 0x202F)) | frozenset(range(0x2066, 0x206A))
 ZERO_WIDTH = frozenset({0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF})
@@ -135,6 +146,13 @@ PRIVATE_USE_CLASS = _Class(
     "were used to carry an encoded payload (GlassWorm).",
 )
 
+_LOWER = {
+    Severity.CRITICAL: Severity.HIGH,
+    Severity.HIGH: Severity.MEDIUM,
+    Severity.MEDIUM: Severity.LOW,
+    Severity.LOW: Severity.INFO,
+}
+
 FIX = (
     "Show the file with invisible characters made visible (for example `cat -A`, or an "
     "editor's 'render control characters' setting) and remove every character that is "
@@ -223,15 +241,39 @@ def _scan_line(line: str, file_start: bool) -> dict[_Class, tuple[int, list[str]
     return hits
 
 
-def scan_text(text: str, relative: str, markdown: bool = False) -> list[Finding]:
-    """Findings for one file's text: one per line and class, naming each character and column."""
+def _is_locale_file(relative: str) -> bool:
+    path = Path(relative)
+    if _LOCALE_DIRS.intersection(part.lower() for part in path.parts[:-1]):
+        return True
+    return path.suffix.lower() in _LOCALE_SUFFIXES and bool(_LOCALE_STEM.search(path.stem))
+
+
+# Characters that libraries and translations carry for real reasons (icon fonts in private-use
+# ranges, joiners in Khmer or Indic text). Bidi controls and hidden selectors stay at full
+# severity everywhere: they are how Trojan Source and GlassWorm hide code.
+_EXPECTED_IN_LIBRARIES = frozenset(
+    {"malware-unicode-zero-width", "malware-unicode-private-use-run"}
+)
+
+
+def scan_text(text: str, relative: str, markdown: bool = False, context: str = "") -> list[Finding]:
+    """Findings for one file's text: one per line and class, naming each character and column.
+
+    ``context`` is "generated" for bundles and copied-in libraries and "locale" for translation
+    files: zero-width and private-use findings there are lowered one level and tagged."""
     findings: list[Finding] = []
     for line_no, line in enumerate(text.splitlines(), start=1):
         for cls, (first_column, details) in _scan_line(line, file_start=line_no == 1).items():
+            severity = cls.markdown_severity if markdown else cls.code_severity
+            finding_context = ""
+            if context and cls.rule_id in _EXPECTED_IN_LIBRARIES:
+                severity = _LOWER.get(severity, severity)
+                finding_context = context
             findings.append(
                 Finding(
                     title=cls.title,
-                    severity=cls.markdown_severity if markdown else cls.code_severity,
+                    severity=severity,
+                    context=finding_context,
                     scan_type=ScanType.MALWARE,
                     tool=TOOL,
                     file=relative,
@@ -283,6 +325,7 @@ def scan_invisible_unicode(target: str | Path) -> list[Finding]:
         files.append((path, path.name, True))
 
     findings: list[Finding] = []
+    library_folders: dict[str, bool] = {}
     seen = {f.path.resolve() for f in discovered if f.language == AGENT_RULES_LANGUAGE}
     for file_path, relative, markdown in files:
         resolved = file_path.resolve()
@@ -293,5 +336,14 @@ def scan_invisible_unicode(target: str | Path) -> list[Finding]:
             text = file_path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        findings.extend(scan_text(text, relative, markdown=markdown))
+        posix = Path(relative).as_posix()
+        if path_context(posix) == "generated" or (
+            path.is_dir() and in_vendored_library(root, posix, library_folders)
+        ):
+            context = "generated"
+        elif _is_locale_file(posix):
+            context = "locale"
+        else:
+            context = ""
+        findings.extend(scan_text(text, relative, markdown=markdown, context=context))
     return findings

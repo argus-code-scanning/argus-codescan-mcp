@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from argus_languages.models import Severity
 
@@ -34,13 +34,62 @@ _TEST_FILE_RE = re.compile(
     r"(Test|Tests|IT)\.(java|kt|cs)$|_spec\.rb$|Test\.php$)"
 )
 _GENERATED_FILE_RE = re.compile(r"\.(min|bundle|chunk)\.[cm]?js$")
+# Third-party code copied into the repo. These folder names mean "someone else's library"
+# wherever they appear.
+_LIBRARY_DIRS = frozenset(
+    {"bower_components", "jspm_packages", "web_modules", "third_party", "third-party"}
+)
+# Folders served to the browser as they are. Inside them, vendor/plugins/lib folders hold
+# copied-in libraries (a bought admin theme keeps jQuery plugins in public/assets/vendors/).
+# Outside them the same names can be the app's own code (app/Models/Vendors), so they only
+# count under one of these.
+_WEB_ASSET_DIRS = frozenset(
+    {"public", "static", "assets", "wwwroot", "www", "htdocs", "public_html"}
+)
+_ASSET_LIBRARY_DIRS = frozenset({"vendor", "vendors", "plugins", "libs", "lib"})
+# A folder that ships its own package manifest under a web-asset folder is a library copied in.
+_LIBRARY_MANIFESTS = ("package.json", "bower.json", ".bower.json")
+
+
+def _library_dirs(parts: tuple[str, ...]) -> bool:
+    lowered = [part.lower() for part in parts]
+    if _LIBRARY_DIRS.intersection(lowered):
+        return True
+    return any(
+        part in _ASSET_LIBRARY_DIRS and _WEB_ASSET_DIRS.intersection(lowered[:index])
+        for index, part in enumerate(lowered)
+    )
+
+
+def in_vendored_library(root: Path, relative: str, cache: dict[str, bool]) -> bool:
+    """True when ``relative`` sits in a library folder copied into a web-asset folder: a
+    folder below ``public/``, ``static/``, ``assets/`` ... that has its own package.json or
+    bower.json. ``cache`` maps checked folders to the answer, so each folder is read once."""
+    parts = PurePosixPath(relative).parts[:-1]
+    lowered = [part.lower() for part in parts]
+    for index in range(1, len(parts)):
+        if not _WEB_ASSET_DIRS.intersection(lowered[:index]):
+            continue
+        folder = "/".join(parts[: index + 1])
+        if folder not in cache:
+            directory = root / folder
+            cache[folder] = any((directory / name).is_file() for name in _LIBRARY_MANIFESTS)
+        if cache[folder]:
+            return True
+    return False
 
 
 def path_context(relative: str) -> str:
-    """Return "test", "docs", "generated" or "" for a scan-root-relative POSIX path."""
+    """Return "test", "docs", "generated" or "" for a scan-root-relative POSIX path.
+
+    "generated" covers minified/bundled JS and folders of third-party libraries copied into
+    the repo (``bower_components/``, ``public/assets/vendors/`` ...)."""
     path = PurePosixPath(relative)
     name = path.name
     dirs = {part.lower() for part in path.parts[:-1]}
+    # Library code first: a vendored library's own tests are still the library's.
+    if _library_dirs(path.parts[:-1]):
+        return "generated"
     if dirs & _TEST_DIRS or _TEST_FILE_RE.search(name):
         return "test"
     if _GENERATED_FILE_RE.search(name):

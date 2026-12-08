@@ -166,3 +166,39 @@ async def test_run_malware_scan_reports_invisible_unicode(tmp_path: Path):
     assert len(hits) == 1
     assert hits[0].file == "index.js"
     assert hits[0].tool == "argus-malware"
+
+
+def test_zero_width_and_private_use_are_lowered_in_libraries_and_locales(tmp_path: Path):
+    """Icon fonts in a bundled library and joiners in a Khmer translation are expected there."""
+    zwj = "​"
+    icons = "".join(chr(0xE000 + i) for i in range(12))
+    (tmp_path / "public/assets/vendors/datatables").mkdir(parents=True)
+    (tmp_path / "public/assets/vendors/datatables/datatables.js").write_text(
+        f'var a = "x{zwj}y";\nvar icons = "{icons}";\n'
+    )
+    (tmp_path / "i18n").mkdir()
+    (tmp_path / "i18n/defaults-kh_KM.js").write_text(f'var t = "a{zwj}b";\n')
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/app.js").write_text(f'var a = "x{zwj}y";\nvar icons = "{icons}";\n')
+
+    by_file: dict[str, dict[str, object]] = {}
+    for f in scan_invisible_unicode(tmp_path):
+        by_file.setdefault(f.file, {})[f.rule_id] = (f.severity, f.context)
+
+    vendored = by_file["public/assets/vendors/datatables/datatables.js"]
+    assert vendored[ZERO_WIDTH] == (Severity.LOW, "generated")
+    assert vendored[PRIVATE_USE] == (Severity.MEDIUM, "generated")
+    assert by_file["i18n/defaults-kh_KM.js"][ZERO_WIDTH] == (Severity.LOW, "locale")
+    # The app's own code keeps full severity.
+    assert by_file["src/app.js"][ZERO_WIDTH] == (Severity.MEDIUM, "")
+    assert by_file["src/app.js"][PRIVATE_USE] == (Severity.HIGH, "")
+
+
+def test_bidi_and_hidden_selectors_keep_full_severity_in_libraries(tmp_path: Path):
+    """Trojan Source and GlassWorm hide code with these: a library is no excuse."""
+    lib = tmp_path / "public/assets/vendors/widget"
+    lib.mkdir(parents=True)
+    (lib / "widget.min.js").write_text(f'var a = "x{chr(0x202E)}y";\nvar b = "z{chr(0xFE00)}";\n')
+    sev = {f.rule_id: f.severity for f in scan_invisible_unicode(tmp_path)}
+    assert sev[BIDI] == Severity.HIGH
+    assert sev[SELECTOR] == Severity.HIGH

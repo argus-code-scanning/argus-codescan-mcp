@@ -281,3 +281,52 @@ def test_python_with_invalid_escapes_scans_quietly(tmp_path: Path) -> None:
         warnings.simplefilter("always")
         scan_path(tmp_path)
     assert not [w for w in caught if issubclass(w.category, (SyntaxWarning, DeprecationWarning))]
+
+
+@pytest.mark.parametrize(
+    ("relative", "expected"),
+    [
+        ("public/assets/vendors/general/gmaps/gmaps.js", "generated"),
+        ("static/plugins/select2/select2.js", "generated"),
+        ("public/lib/jquery/jquery.js", "generated"),
+        ("bower_components/moment/moment.js", "generated"),
+        ("third_party/require/require.js", "generated"),
+        ("public/assets/vendors/jasmine/spec/jasmine-html.js", "generated"),  # its tests too
+        # The same folder names outside a web-asset folder are the app's own code.
+        ("app/Models/Vendors/Vendor.php", ""),
+        ("src/plugins/auth.js", ""),
+        ("lib/utils.js", ""),
+    ],
+)
+def test_vendored_library_folders_are_generated(relative: str, expected: str) -> None:
+    assert path_context(relative) == expected
+
+
+def test_library_with_its_own_manifest_skips_ordinary_rules(tmp_path: Path) -> None:
+    """A bought theme copies libraries into public/assets/<anything>/<lib>/ with their own
+    package.json or bower.json; their eval and innerHTML are the library's."""
+    _write(tmp_path, "public/assets/js/sweetalert2/package.json", '{"name": "sweetalert2"}\n')
+    _write(tmp_path, "public/assets/js/sweetalert2/src/utils/dom/renderActions.js", BUNDLE_CODE)
+    _write(tmp_path, "public/assets/js/bootstrap-select/.bower.json", '{"name": "x"}\n')
+    _write(tmp_path, "public/assets/js/bootstrap-select/js/bootstrap-select.js", BUNDLE_CODE)
+    assert scan_path(tmp_path).findings == []
+
+
+def test_vendored_library_still_reports_leaked_keys(tmp_path: Path) -> None:
+    key = "sk-" + "A1b2C3d4" * 4
+    _write(tmp_path, "public/assets/vendors/widget/widget.js", f'var k="{key}";\n')
+    _write(tmp_path, "public/assets/js/chat/package.json", '{"name": "chat"}\n')
+    _write(tmp_path, "public/assets/js/chat/chat.js", f'var s="{_service_role_jwt()}";\n')
+    rules = {f.rule_id for f in scan_path(tmp_path).findings}
+    assert {"ml-openai-key-inline", "vibe-supabase-service-role-key"} <= rules
+
+
+def test_app_code_next_to_a_vendored_library_is_still_scanned(tmp_path: Path) -> None:
+    """Only the library folder is skipped: the theme's own init.js beside it is the app's code,
+    and so is a package.json at the project root."""
+    _write(tmp_path, "package.json", '{"name": "app"}\n')
+    _write(tmp_path, "public/assets/js/sweetalert2/package.json", '{"name": "sweetalert2"}\n')
+    _write(tmp_path, "public/assets/js/init.js", BUNDLE_CODE)
+    _write(tmp_path, "src/app.js", BUNDLE_CODE)
+    files = {f.file for f in scan_path(tmp_path).findings}
+    assert files == {"public/assets/js/init.js", "src/app.js"}

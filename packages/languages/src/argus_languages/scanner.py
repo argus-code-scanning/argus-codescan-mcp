@@ -9,7 +9,13 @@ from pathlib import Path
 from argus_languages.dependency_sources import scan_dependency_sources
 from argus_languages.discover import SUPPORTED_LANGUAGES, discover_files
 from argus_languages.models import Finding, ScanResult, Severity
-from argus_languages.noise import IgnoreMarker, downgrade, parse_ignore, path_context
+from argus_languages.noise import (
+    IgnoreMarker,
+    downgrade,
+    in_vendored_library,
+    parse_ignore,
+    path_context,
+)
 from argus_languages.rules_loader import LoadedRule, load_rules_from_dir
 
 TOOL_NAME = "argus-languages"
@@ -128,10 +134,12 @@ def _scan_content(
     rules: list[LoadedRule],
     suppressed: list[dict[str, object]] | None = None,
     include_regex_analysis: bool = True,
+    context: str | None = None,
 ) -> list[Finding]:
     findings: list[Finding] = []
     lines = content.splitlines()
-    context = path_context(relative)
+    if context is None:
+        context = path_context(relative)
     pending: IgnoreMarker | None = None  # from a comment-only line just above
     # Python docstrings are documentation. Malware rules (allow_inline_ignore=False) still
     # read them: a payload can sit in a docstring and run via exec(__doc__).
@@ -145,9 +153,10 @@ def _scan_content(
         markers.append(parse_ignore(line) or pending)
         pending = None
 
-    # Minified and bundled JS (app.min.js, vendor.bundle.js, 123.chunk.js) is library or build
-    # output, not code the project wrote: eval, innerHTML and regex matches there are the
-    # library's. Only rules that must not be silenced still run there: leaked keys and malware.
+    # Minified and bundled JS (app.min.js, vendor.bundle.js, 123.chunk.js) and libraries copied
+    # into the repo (public/assets/vendors/..., bower_components/) are not code the project
+    # wrote: eval, innerHTML and regex matches there are the library's. Only rules that must not
+    # be silenced still run there: leaked keys and malware.
     generated = context == "generated"
     for rule in rules:
         if not _rule_applies(rule, language) or not rule.applies_to_path(relative):
@@ -769,6 +778,7 @@ def scan_path(target: str | Path, rules: list[LoadedRule] | None = None) -> Scan
 
     lang_counts: dict[str, int] = {}
     suppressed: list[dict[str, object]] = []
+    library_folders: dict[str, bool] = {}
     for scanned in files:
         lang_counts[scanned.language] = lang_counts.get(scanned.language, 0) + 1
         try:
@@ -783,6 +793,12 @@ def scan_path(target: str | Path, rules: list[LoadedRule] | None = None) -> Scan
                 loaded,
                 suppressed,
                 include_regex_analysis=rules is None,
+                context=(
+                    "generated"
+                    if path.is_dir()
+                    and in_vendored_library(path, scanned.relative, library_folders)
+                    else None
+                ),
             )
         )
         dependency_findings = scan_dependency_sources(
