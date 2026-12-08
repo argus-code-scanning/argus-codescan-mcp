@@ -174,12 +174,14 @@ def test_zero_width_and_private_use_are_lowered_in_libraries_and_locales(tmp_pat
     icons = "".join(chr(0xE000 + i) for i in range(12))
     (tmp_path / "public/assets/vendors/datatables").mkdir(parents=True)
     (tmp_path / "public/assets/vendors/datatables/datatables.js").write_text(
-        f'var a = "x{zwj}y";\nvar icons = "{icons}";\n'
+        f'var a = "x{zwj}y";\nvar icons = "{icons}";\n', encoding="utf-8"
     )
     (tmp_path / "i18n").mkdir()
-    (tmp_path / "i18n/defaults-kh_KM.js").write_text(f'var t = "a{zwj}b";\n')
+    (tmp_path / "i18n/defaults-kh_KM.js").write_text(f'var t = "a{zwj}b";\n', encoding="utf-8")
     (tmp_path / "src").mkdir()
-    (tmp_path / "src/app.js").write_text(f'var a = "x{zwj}y";\nvar icons = "{icons}";\n')
+    (tmp_path / "src/app.js").write_text(
+        f'var a = "x{zwj}y";\nvar icons = "{icons}";\n', encoding="utf-8"
+    )
 
     by_file: dict[str, dict[str, object]] = {}
     for f in scan_invisible_unicode(tmp_path):
@@ -198,7 +200,9 @@ def test_bidi_and_hidden_selectors_keep_full_severity_in_libraries(tmp_path: Pat
     """Trojan Source and GlassWorm hide code with these: a library is no excuse."""
     lib = tmp_path / "public/assets/vendors/widget"
     lib.mkdir(parents=True)
-    (lib / "widget.min.js").write_text(f'var a = "x{chr(0x202E)}y";\nvar b = "z{chr(0xFE00)}";\n')
+    (lib / "widget.min.js").write_text(
+        f'var a = "x{chr(0x202E)}y";\nvar b = "z{chr(0xFE00)}";\n', encoding="utf-8"
+    )
     sev = {f.rule_id: f.severity for f in scan_invisible_unicode(tmp_path)}
     assert sev[BIDI] == Severity.HIGH
     assert sev[SELECTOR] == Severity.HIGH
