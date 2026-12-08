@@ -503,9 +503,9 @@ Each package has its own version number. These are the versions released togethe
 <!-- versions:start -->
 | Package | Version | Install |
 |---|---|---|
-| `argus-scan` (CLI + MCP) | 0.15.1 | `pip install argus-scan==0.15.1` (needs `argus-languages>=0.13.1`) |
-| `argus-languages` (built-in rules) | 0.13.1 | `pip install argus-languages==0.13.1` |
-| `argus-codescan` (npm) | 0.17.1 | `npx argus-codescan@0.17.1` |
+| `argus-scan` (CLI + MCP) | 0.16.0 | `pip install argus-scan==0.16.0` (needs `argus-languages>=0.14.0`) |
+| `argus-languages` (built-in rules) | 0.14.0 | `pip install argus-languages==0.14.0` |
+| `argus-codescan` (npm) | 0.18.0 | `npx argus-codescan@0.18.0` |
 | VS Code extension | 0.2.0 | Marketplace: `arestechub.argus-scan` |
 <!-- versions:end -->
 
