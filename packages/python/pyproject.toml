@@ -27,11 +27,11 @@ classifiers = [
     "Topic :: Software Development :: Testing",
 ]
 dependencies = [
-    "mcp>=2,<3",
+    "mcp>=2.2,<3",
     # Tool arguments are validated against each tool's inputSchema in the server;
     # the v2 low-level Server does not do it for us.
     "jsonschema>=4.18",
-    "anyio>=4.0.0",
+    "anyio>=4.14.2",
     "argus-languages>=0.14.0",
     "pyyaml>=6.0",
     # JavaScript / TypeScript parsing for cross-line SQL taint tracking (#183)
