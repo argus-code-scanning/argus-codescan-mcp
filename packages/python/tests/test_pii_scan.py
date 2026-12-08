@@ -51,18 +51,23 @@ async def test_scan_finds_code_and_data_file_pii(project: Path) -> None:
     assert ("exports/payments.csv", "pci-pan-in-source") in found  # Luhn-valid card
     assert (".env", "pii-hardcoded-email") in found
     assert not any(f.file == "package-lock.json" for f in result.findings)
-    # In tests only ID numbers are reported (one level lower); sample names/emails are counted.
+    # Personal emails in test data remain reportable at their configured severity.
+    # ID numbers in test data are reported at the test-context severity.
     assert found[("tests/data.yaml", "pii-hardcoded-ssn")].severity == Severity.MEDIUM
+    assert found[("tests/data.yaml", "pii-hardcoded-email")].severity == Severity.MEDIUM
+
     assert not [
         f
         for f in result.findings
-        if f.file == "tests/data.yaml" and f.rule_id != "pii-hardcoded-ssn"
+        if f.file == "tests/data.yaml"
+        and f.rule_id not in {"pii-hardcoded-ssn", "pii-hardcoded-email"}
     ]
-    assert result.metadata["skipped_in_tests_and_docs"] == 2
+
+    assert result.metadata["skipped_in_tests_and_docs"] == 1
     assert found[("app.py", "pii-hardcoded-ssn")].severity == Severity.HIGH
     # The well-known test card and example.com address are ignored.
     emails = [f for f in result.findings if f.rule_id == "pii-hardcoded-email"]
-    assert len(emails) == 2
+    assert len(emails) == 3
     assert sum(f.rule_id == "pci-pan-in-source" for f in result.findings) == 1
     assert all(
         f.tool == "argus-pii" and f.data_classification in {"pii", "pci"} for f in result.findings

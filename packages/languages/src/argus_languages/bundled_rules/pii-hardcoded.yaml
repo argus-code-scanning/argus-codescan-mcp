@@ -11,9 +11,9 @@
   classification: pii
   title: Personal email address hardcoded
   severity: medium
-  # A field named like email with a literal address. Skips example/test/invalid/localhost
-  # domains and role mailboxes that aren't a person.
-  pattern: '^(?!.*\bexamples?["'']?\s*[:=(]).*?(?:\b|(?<=_))e_?mail(?:_?address)?["'']?\s*[:=]>?\s*["''](?!(?:no-?reply|support|info|admin|hello|contact|sales|team|security|privacy|abuse|postmaster|webmaster|billing|help|notifications?|alerts?|ops|dev|test|user|demo|example)@)[A-Za-z0-9._%+-]+@(?![^"'']*\b(?:example\.(?:com|org|net)|[a-z0-9.-]+\.(?:test|example|invalid|localhost|local))\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}["'']'
+    # Detect literal email fields and mailto links. Role mailboxes are classified
+  # by the scanners because they are only lower severity in UI source files.
+  pattern: '^(?!.*\bexamples?["'']?\s*[:=(]).*?(?:(?:\b|(?<=_))e_?mail(?:_?address)?["'']?\s*[:=]>?\s*["'']|mailto:)[A-Za-z0-9._%+-]+@(?![^"'']*\b(?:example\.(?:com|org|net)|[a-z0-9.-]+\.(?:test|example|invalid|localhost|local))\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}["'']?'
   flags: [i]
   fix_guidance: >-
     Don't keep real people's email addresses in source, config or fixtures. Use

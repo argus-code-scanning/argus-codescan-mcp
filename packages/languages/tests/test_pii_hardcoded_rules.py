@@ -1,3 +1,4 @@
+
 """Hardcoded personal data rules, used by `argus scan pii` (#52)."""
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ def test_pack_loads_with_guidance_and_is_opt_in() -> None:
         "pii-hardcoded-address",
     }
     assert all(r.fix_guidance for r in RULES.values())
-    assert "pii-hardcoded.yaml" not in RULE_FILES  # only `argus scan pii` loads it
+    assert "pii-hardcoded.yaml" not in RULE_FILES
 
 
 @pytest.mark.parametrize(
@@ -33,6 +34,11 @@ def test_pack_loads_with_guidance_and_is_opt_in() -> None:
         ('{"email": "j.okafor@acme-corp.co.uk"}', "pii-hardcoded-email"),
         ("  emailAddress: 'p.nguyen@hospital.org'", "pii-hardcoded-email"),
         ("'email' => 'tom.baker@outlook.com',", "pii-hardcoded-email"),
+        ('email = "support@acme.com"', "pii-hardcoded-email"),
+        ('email = "noreply@company.io"', "pii-hardcoded-email"),
+        ('email = "info@example.gov"', "pii-hardcoded-email"),
+        ('<a href="mailto:person@example.gov">Contact</a>', "pii-hardcoded-email"),
+        ('<a href="mailto:support@acme.com">Support</a>', "pii-hardcoded-email"),
         ('phone = "+44 7700 912345"', "pii-hardcoded-phone"),
         ('"phoneNumber": "(415) 867-2309"', "pii-hardcoded-phone"),
         ('ssn = "219-09-9999"', "pii-hardcoded-ssn"),
@@ -52,8 +58,6 @@ def test_real_looking_values_are_flagged(line: str, rule: str) -> None:
     [
         'email = "jane.doe@example.com"',
         'email = "dev@api.test"',
-        'email = "support@acme.com"',
-        'email = "noreply@company.io"',
         "email = get_email(user)",
         'phone = "+1 202-555-0123"',
         'phone = "1234"',
@@ -63,7 +67,7 @@ def test_real_looking_values_are_flagged(line: str, rule: str) -> None:
         'ssn = "900-12-3456"',
         'date = "2026-11-24"',
         "nino = 'GB 12 34 56 A'",
-        "nino = 'QQ 12 34 56 C'",  # HMRC specimen prefix
+        "nino = 'QQ 12 34 56 C'",
         'first_name = "John"',
         'last_name = "Doe"',
         'first_name = form.cleaned_data["first_name"]',

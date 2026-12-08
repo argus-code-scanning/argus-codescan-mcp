@@ -55,7 +55,7 @@ describe("default scan includes cookie and PII-in-logs rules", () => {
   it("flags them in argus-native", async () => {
     const dir = project({
       "server.js": 'res.cookie("session", token);\nlogger.info(`login ${user.email}`);\n',
-      "index.html": '<script>eval(x)</script>\n',  // templates only get rules written for them
+      "index.html": '<script>eval(x)</script>\n',
     });
     const found = ids(await runNativeSast(dir));
     expect(found).toContain("js-cookie-sensitive-no-options");
@@ -87,6 +87,26 @@ describe("scan pii", () => {
     expect([...at].some((k) => k.startsWith("package-lock.json"))).toBe(false);
     expect(r.findings.filter((f) => f.ruleId === "pci-pan-in-source")).toHaveLength(1);
     expect(r.findings.find((f) => f.file === "tests/data.yaml")?.severity).toBe("moderate");
+  });
+
+  it("downgrades role and mailto emails only in UI files (#294)", async () => {
+    const dir = project({
+      "components/Contact.tsx":
+        'const email = "support@example.gov";\n' +
+        '<a href="mailto:info@example.gov">Contact</a>\n' +
+        'const personal = "jane.doe@example.gov";\n',
+      "data/contacts.json":
+        '{"email": "support@example.gov"}\n',
+    });
+
+    const r = await runPiiScan(dir);
+    const emails = r.findings.filter((f) => f.ruleId === "pii-hardcoded-email");
+
+    expect(emails).toHaveLength(4);
+    expect(emails.find((f) => f.file === "components/Contact.tsx" && f.line === 1)?.severity).toBe("low");
+    expect(emails.find((f) => f.file === "components/Contact.tsx" && f.line === 2)?.severity).toBe("low");
+    expect(emails.find((f) => f.file === "components/Contact.tsx" && f.line === 3)?.severity).toBe("moderate");
+    expect(emails.find((f) => f.file === "data/contacts.json")?.severity).toBe("moderate");
   });
 
   it("luhn", () => {
@@ -124,7 +144,6 @@ describe("scan privacy", () => {
     expect(ids(await runPrivacyScan(dir))).toContain("privacy-no-data-deletion-endpoint");
   });
 });
-
 
 describe("scan pii: PAN card context (#292)", () => {
   it("drops Luhn-passing coordinates, IDs, timestamps and bare numbers", async () => {
