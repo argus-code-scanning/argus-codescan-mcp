@@ -743,7 +743,7 @@ def _emit(
         text = format_markdown_report(filtered)
 
     if output_file:
-        Path(output_file).write_text(text)
+        Path(output_file).write_text(text, encoding="utf-8")
         print(f"Report written to: {output_file}", file=sys.stderr)
         if fmt == "table":
             _print_table(filtered)  # still show table on stdout

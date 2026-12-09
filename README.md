@@ -354,6 +354,16 @@ argus scan secrets . --paths-file scan-paths.txt --format sarif -o secrets.sarif
     category: argus
 ```
 
+### JUnit XML export (Jenkins, Azure Pipelines, CircleCI, TeamCity, Bitbucket)
+
+```bash
+# Python CLI (findings below --fail-on are emitted as skipped tests)
+argus scan all . --format junit -o argus-junit.xml --fail-on high
+
+# npm CLI
+npx argus-codescan scan all . --format junit --no-csv > argus-junit.xml
+```
+
 ### `.argus.yml` policy file
 
 Copy [`.argus.yml.example`](.argus.yml.example) to `.argus.yml` in your repo root:
@@ -577,6 +587,7 @@ argus scan ansible /path/to/playbooks
 argus scan all /path/to/project --fail-on high
 argus scan all /path/to/project --upload          # cloud dashboard (needs ARGUS_API_KEY)
 argus scan all . --format sarif -o argus.sarif    # GitHub Code Scanning export
+argus scan all . --format junit -o argus-junit.xml # JUnit XML test report
 argus compare baseline.json current.json          # diff two scan JSON files
 argus tools                         # show installed scanners
 argus mcp                           # start MCP server for any MCP-compatible IDE

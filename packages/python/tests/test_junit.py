@@ -155,7 +155,7 @@ def test_junit_cli_emit_writes_valid_xml(tmp_path: Path) -> None:
         fail_on="high",
     )
     assert exit_code == 1
-    root = ET.fromstring(out_file.read_text())
+    root = ET.fromstring(out_file.read_text(encoding="utf-8"))
     assert root.tag == "testsuites"
     assert root.attrib["failures"] == "2"
     assert root.attrib["skipped"] == "1"
@@ -218,3 +218,48 @@ def test_junit_skips_accepted_risk_and_low_confidence_until_included() -> None:
     inc_cases = included_root.findall("./testsuite/testcase")
     assert inc_cases[0].find("skipped") is not None
     assert inc_cases[1].find("failure") is not None
+
+
+def test_junit_cli_emit_writes_utf8_non_ascii(tmp_path: Path) -> None:
+    title = "SQLAlchemy text() with f-string — SQL injection risk (日本)"
+    guidance = "Use parameterized queries — never interpolate user input (例)."
+    report = {
+        "target": "/app",
+        "results": [
+            {
+                "tool": "argus-languages",
+                "findings": [
+                    {
+                        "title": title,
+                        "severity": "high",
+                        "scan_type": "sast",
+                        "tool": "argus-languages",
+                        "file": "src/日本/db.py",
+                        "line": 12,
+                        "rule_id": "py.sqli",
+                        "fix_guidance": guidance,
+                    }
+                ],
+            }
+        ],
+    }
+
+    out_file = tmp_path / "junit-utf8.xml"
+    exit_code = _emit(
+        report,
+        fmt="junit",
+        output_file=str(out_file),
+        min_sev="low",
+        fail_on="high",
+    )
+    assert exit_code == 1
+
+    raw = out_file.read_text(encoding="utf-8")
+    root = ET.fromstring(raw)
+    tc = root.find("./testsuite/testcase")
+    assert tc is not None
+    assert tc.attrib["name"] == "py.sqli src/日本/db.py:12"
+    failure = tc.find("failure")
+    assert failure is not None
+    assert failure.attrib["message"] == title
+    assert failure.text == guidance
