@@ -14,7 +14,7 @@ USAGE:
 OPTIONS:
   --staged                   Scan staged contents from the Git index
   --base REF                 Compare REF...HEAD, plus dirty and untracked files
-  --format json|table|csv     Console output (default: table)
+  --format json|table|csv|junit  Console output (default: table)
   --output, -o FILE           CSV report path
   --no-csv                    Skip writing CSV file
   --fail-on critical|high|medium|low|info|never   (moderate = medium)
@@ -35,7 +35,7 @@ export async function runReviewCli(args: string[]): Promise<number> {
   let hasTarget = false;
   let staged = false;
   let base: string | undefined;
-  let format: "json" | "table" | "csv" = "table";
+  let format: "json" | "table" | "csv" | "junit" = "table";
   let failOn: Severity | "never" = "never";
   let csvPath: string | undefined;
   let writeCsv = true;
@@ -52,7 +52,7 @@ export async function runReviewCli(args: string[]): Promise<number> {
         if (arg === "--base") base = value;
         else if (arg === "--output" || arg === "-o") csvPath = resolve(value);
         else if (arg === "--format") {
-          if (!["json", "table", "csv"].includes(value)) throw new Error(`Invalid format: ${value}`);
+          if (!["json", "table", "csv", "junit"].includes(value)) throw new Error(`Invalid format: ${value}`);
           format = value as typeof format;
         } else {
           failOn = parseFailOn(value);

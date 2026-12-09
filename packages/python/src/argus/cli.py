@@ -89,7 +89,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument(
             "--format",
             "-f",
-            choices=["markdown", "json", "table", "sarif"],
+            choices=["markdown", "json", "table", "sarif", "junit"],
             default="markdown",
             help="Output format (default: markdown)",
         )
@@ -131,7 +131,7 @@ def build_parser() -> argparse.ArgumentParser:
             default=None,
             help=(
                 "Mask personal data (emails, phone, SSN/NI, card numbers) in the output. "
-                "Default: on for SARIF, off for terminal and JSON (data_policy in .argus.yml)"
+                "Default: on for SARIF and JUnit, off for terminal and JSON (data_policy in .argus.yml)"
             ),
         )
         redact.add_argument(
@@ -690,6 +690,7 @@ def _emit(
     vibe_root: str | None = None,
 ) -> int:
     """Render the report and return the exit code."""
+    from argus.formatters.junit import aggregated_report_to_junit
     from argus.formatters.sarif import aggregated_report_to_sarif
     from argus.redaction import redact_report
 
@@ -699,7 +700,9 @@ def _emit(
 
     # Redaction happens here, at the output boundary: fail-on above still sees the raw report.
     policy_data = data_policy or DataPolicy()
-    redact = policy_data.should_redact(leaves_machine=fmt == "sarif", cli_flag=redact_flag)
+    redact = policy_data.should_redact(
+        leaves_machine=fmt in {"sarif", "junit"}, cli_flag=redact_flag
+    )
     if redact or policy_data.max_snippet_lines or policy_data.exclude_fields:
         filtered, masked = redact_report(
             filtered,
@@ -711,7 +714,7 @@ def _emit(
             print(f"Redacted {masked} personal data value(s) from the output.", file=sys.stderr)
 
     vibe = None
-    if vibe_root is not None and fmt != "sarif":
+    if vibe_root is not None and fmt not in {"sarif", "junit"}:
         from argus.vibe_report import format_vibe_markdown, vibe_summary
 
         vibe = vibe_summary(filtered, vibe_root, redact_pii=redact)
@@ -724,6 +727,10 @@ def _emit(
         text = json.dumps(filtered, indent=2)
     elif fmt == "sarif":
         text = json.dumps(aggregated_report_to_sarif(filtered), indent=2)
+    elif fmt == "junit":
+        text = aggregated_report_to_junit(
+            filtered, fail_on=fail_on, include_low_confidence=include_low_confidence
+        )
     elif fmt == "table":
         import contextlib
         import io
@@ -736,7 +743,7 @@ def _emit(
         text = format_markdown_report(filtered)
 
     if output_file:
-        Path(output_file).write_text(text)
+        Path(output_file).write_text(text, encoding="utf-8")
         print(f"Report written to: {output_file}", file=sys.stderr)
         if fmt == "table":
             _print_table(filtered)  # still show table on stdout

@@ -36,7 +36,7 @@ BUILT-IN (ships with npm install):
   argus-secrets    Pattern-based secret detection
 
 OPTIONS:
-  --format json|table|csv     Console output (default: table)
+  --format json|table|csv|junit  Console output (default: table)
   --output, -o FILE           CSV file path (default: argus-<type>-<timestamp>.csv in cwd)
   --no-csv                    Skip writing CSV file
   --fail-on critical|high|medium|low|never   (moderate = medium)
@@ -57,7 +57,7 @@ EXAMPLES:
 }
 
 function parseScanArgs(args: string[]): {
-  format: "json" | "table" | "csv";
+  format: "json" | "table" | "csv" | "junit";
   failOn: Severity | "never";
   target: string;
   csvPath?: string;
@@ -65,7 +65,7 @@ function parseScanArgs(args: string[]): {
   includeLowConfidence: boolean;
   policyPath?: string;
 } {
-  let format: "json" | "table" | "csv" = "table";
+  let format: "json" | "table" | "csv" | "junit" = "table";
   let failOn: Severity | "never" = "never";
   let csvPath: string | undefined;
   let writeCsv = true;
@@ -76,7 +76,7 @@ function parseScanArgs(args: string[]): {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--format" && args[i + 1]) {
-      format = args[++i] as "json" | "table" | "csv";
+      format = args[++i] as "json" | "table" | "csv" | "junit";
     } else if ((arg === "--output" || arg === "-o") && args[i + 1]) {
       csvPath = resolve(args[++i]);
     } else if (arg === "--no-csv") {
