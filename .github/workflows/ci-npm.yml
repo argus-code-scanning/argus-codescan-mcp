@@ -56,10 +56,11 @@ jobs:
     strategy:
       matrix:
         node-version: ['22', '24']
-        # macOS runs on pull requests and release tags, not on pushes to main/dev: GitHub
-        # often cancels queued macOS jobs, and that left a red X on main after a merge
-        # whose PR had already passed on macOS.
-        os: ${{ fromJSON(github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+        # macOS runs on pull requests only. GitHub often cancels queued macOS jobs without
+        # ever starting them: on pushes to main that left a red X after a merge whose PR had
+        # passed, and on release tags it skipped publishing (v0.16.2). The code a tag
+        # publishes was tested on macOS in its pull request.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
