@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ScanReport, ScanResult, Severity } from "./types.js";
+import type { Finding, ScanReport, ScanResult, Severity } from "./types.js";
 import { countsTowardFailure } from "./noise.js";
 import { applyPolicy, loadPolicy } from "./policy.js";
 import { formatVibeReport, vibeSummary } from "./vibe.js";
@@ -191,6 +191,129 @@ export function formatCsv(report: ScanReport): string {
   return rows.join("\n") + "\n";
 }
 
+// XML 1.0 forbids C0 control characters other than tab, LF, and CR.
+const INVALID_XML_CHARS_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g;
+
+function sanitizeXml(value: string): string {
+  return value.replace(INVALID_XML_CHARS_RE, "");
+}
+
+function escapeXmlText(value: string): string {
+  return sanitizeXml(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeXmlAttr(value: string): string {
+  return escapeXmlText(value).replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+function isBelowFailOn(severity: Severity, failOn: Severity | "never"): boolean {
+  if (failOn === "never") return false;
+  const threshold = SEVERITY_ORDER.indexOf(failOn);
+  if (threshold === -1) return false;
+  const rank = SEVERITY_ORDER.indexOf(severity);
+  return rank === -1 || rank > threshold;
+}
+
+function skipReason(
+  finding: Finding,
+  failOn: Severity | "never",
+  includeLowConfidence: boolean,
+): string | null {
+  if (isBelowFailOn(finding.severity, failOn)) {
+    return `Severity '${finding.severity}' is below fail-on threshold '${failOn}'`;
+  }
+  if (failOn !== "never" && !countsTowardFailure(finding, includeLowConfidence)) {
+    return finding.acceptedRisk
+      ? "Covered by an accepted risk policy"
+      : "Low-confidence finding excluded from fail-on threshold";
+  }
+  return null;
+}
+
+export function formatJunit(
+  report: ScanReport,
+  failOn: Severity | "never" = "never",
+  includeLowConfidence = false,
+): string {
+  const grouped = new Map<string, Finding[]>();
+  for (const result of report.results) {
+    const tool = result.tool || "argus";
+    let list = grouped.get(tool);
+    if (!list) {
+      list = [];
+      grouped.set(tool, list);
+    }
+    list.push(...result.findings);
+  }
+
+  let totalTests = 0;
+  let totalFailures = 0;
+  let totalSkipped = 0;
+  const defaultTarget = report.target || ".";
+  const suiteBlocks: string[] = [];
+
+  for (const [tool, findings] of grouped.entries()) {
+    let suiteFailures = 0;
+    let suiteSkipped = 0;
+    const caseBlocks: string[] = [];
+
+    for (const finding of findings) {
+      const ruleId = finding.ruleId || finding.title || "finding";
+      const filePath = finding.file || defaultTarget;
+      const line = finding.line ?? 0;
+      const caseName = `${ruleId} ${filePath}:${line}`;
+
+      const skipMsg = skipReason(finding, failOn, includeLowConfidence);
+      if (skipMsg !== null) {
+        caseBlocks.push(
+          `    <testcase name="${escapeXmlAttr(caseName)}" classname="${escapeXmlAttr(tool)}">\n` +
+            `      <skipped message="${escapeXmlAttr(skipMsg)}" />\n` +
+            `    </testcase>`,
+        );
+        suiteSkipped++;
+      } else {
+        const guidance = finding.fix || finding.description || finding.title || "";
+        caseBlocks.push(
+          `    <testcase name="${escapeXmlAttr(caseName)}" classname="${escapeXmlAttr(tool)}">\n` +
+            `      <failure message="${escapeXmlAttr(finding.title || "Security finding")}" type="${escapeXmlAttr(finding.severity)}">${escapeXmlText(guidance)}</failure>\n` +
+            `    </testcase>`,
+        );
+        suiteFailures++;
+      }
+    }
+
+    const suiteTests = findings.length;
+    totalTests += suiteTests;
+    totalFailures += suiteFailures;
+    totalSkipped += suiteSkipped;
+
+    if (caseBlocks.length === 0) {
+      suiteBlocks.push(
+        `  <testsuite name="${escapeXmlAttr(tool)}" tests="0" failures="0" skipped="0" />`,
+      );
+    } else {
+      suiteBlocks.push(
+        `  <testsuite name="${escapeXmlAttr(tool)}" tests="${suiteTests}" failures="${suiteFailures}" skipped="${suiteSkipped}">\n` +
+          `${caseBlocks.join("\n")}\n` +
+          `  </testsuite>`,
+      );
+    }
+  }
+
+  const header = `<?xml version="1.0" encoding="utf-8"?>\n`;
+  if (suiteBlocks.length === 0) {
+    return `${header}<testsuites tests="0" failures="0" skipped="0" />`;
+  }
+  return (
+    `${header}<testsuites tests="${totalTests}" failures="${totalFailures}" skipped="${totalSkipped}">\n` +
+    `${suiteBlocks.join("\n")}\n` +
+    `</testsuites>`
+  );
+}
+
 export function defaultCsvPath(report: ScanReport): string {
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
   return join(process.cwd(), `argus-${report.scanType}-${stamp}.csv`);
@@ -203,7 +326,7 @@ export function writeScanCsv(report: ScanReport, outputPath: string): void {
 
 export function printScanReport(
   report: ScanReport,
-  format: "json" | "table" | "csv",
+  format: "json" | "table" | "csv" | "junit",
   failOn: Severity | "never",
   options: {
     csvPath?: string;
@@ -225,13 +348,15 @@ export function printScanReport(
     console.error(`CSV report written: ${csvPath}`);
   }
 
-  if (options.vibe && format !== "csv") {
+  if (options.vibe && format !== "csv" && format !== "junit") {
     const summary = vibeSummary(report.results, report.target);
     console.log(format === "json" ? JSON.stringify({ ...report, vibe: summary }, null, 2) : formatVibeReport(summary, report.target));
   } else if (format === "json") {
     console.log(JSON.stringify(report, null, 2));
   } else if (format === "csv") {
     console.log(formatCsv(report));
+  } else if (format === "junit") {
+    console.log(formatJunit(report, failOn, options.includeLowConfidence === true));
   } else {
     console.log(formatTable(report));
   }
