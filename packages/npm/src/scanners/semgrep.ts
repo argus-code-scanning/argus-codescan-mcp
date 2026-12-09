@@ -2,6 +2,7 @@ import { lstatSync } from "node:fs";
 import { dirname, isAbsolute, relative, sep } from "node:path";
 import { execa } from "execa";
 import { ensureOpengrepBinary, opengrepCachePath } from "./opengrep-installer.js";
+import { networkDisabled } from "./osv-deps.js";
 import { mapSemgrepSeverity } from "./severity.js";
 import { isToolAvailable } from "./tools.js";
 import type { Finding, ScanResult } from "./types.js";
@@ -60,7 +61,8 @@ export async function resolveSemgrepCommand(): Promise<ResolvedSastEngine | null
   }
 
   if (await isToolAvailable("uvx")) {
-    return { cmd: "uvx", args: ["semgrep"], tool: "semgrep" };
+    // --offline: with --no-network, use semgrep only if uv already has it cached.
+    return { cmd: "uvx", args: networkDisabled() ? ["--offline", "semgrep"] : ["semgrep"], tool: "semgrep" };
   }
 
   if (await isToolAvailable("python3")) {

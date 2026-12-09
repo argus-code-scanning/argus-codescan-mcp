@@ -33,6 +33,42 @@ def test_sqlalchemy_text_fstring(tmp_path: Path):
     assert "db-sqlalchemy-text-fstring" in rule_ids
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        'rows = sa.text(f"SELECT * FROM t WHERE id={uid}")',
+        'rows = sqlalchemy.text(f"SELECT * FROM t WHERE id={uid}")',
+    ],
+)
+def test_sqlalchemy_text_fstring_module_prefix(tmp_path: Path, line: str):
+    f = tmp_path / "queries.py"
+    f.write_text(f"import sqlalchemy as sa\n{line}\n")
+    rule_ids = {x.rule_id for x in scan_path(f).findings}
+    assert "db-sqlalchemy-text-fstring" in rule_ids
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'name = _sanitize_xml_text(f"{rule_id} {path}:{line}")',
+        'label = render_text(f"Hello {name}")',
+        'msg = context(f"{a}")',
+    ],
+)
+def test_sqlalchemy_text_fstring_ignores_other_text_helpers(tmp_path: Path, line: str):
+    f = tmp_path / "junit.py"
+    f.write_text(line + "\n")
+    rule_ids = {x.rule_id for x in scan_path(f).findings}
+    assert "db-sqlalchemy-text-fstring" not in rule_ids
+
+
+def test_sqlalchemy_text_fstring_has_fix_guidance(tmp_path: Path):
+    f = tmp_path / "queries.py"
+    f.write_text('result = text(f"SELECT * FROM users WHERE id={uid}")\n')
+    hits = [x for x in scan_path(f).findings if x.rule_id == "db-sqlalchemy-text-fstring"]
+    assert hits and "bindparams" in hits[0].fix_guidance
+
+
 # ── db-redis-keys-prod: Redis KEYS only, not every .keys() call ─────────────
 
 

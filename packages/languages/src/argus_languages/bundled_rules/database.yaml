@@ -15,8 +15,11 @@
 - id: db-sqlalchemy-text-fstring
   title: SQLAlchemy text() with f-string — SQL injection risk
   severity: high
-  pattern: 'text\s*\(\s*f["'']'
+  # \b so helpers whose names end in "text" (_sanitize_xml_text(f"...")) don't match;
+  # text(, sa.text( and sqlalchemy.text( still do.
+  pattern: '\btext\s*\(\s*f["'']'
   languages: [python]
+  fix_guidance: 'Pass values as bound parameters: text("SELECT * FROM users WHERE id = :id").bindparams(id=uid), or session.execute(text("... :id"), {"id": uid}). Never build the SQL with an f-string.'
 
 - id: db-django-raw-query
   title: Django raw() or extra() with string formatting
