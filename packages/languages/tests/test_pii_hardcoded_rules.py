@@ -1,4 +1,3 @@
-
 """Hardcoded personal data rules, used by `argus scan pii` (#52)."""
 
 from __future__ import annotations
@@ -34,11 +33,7 @@ def test_pack_loads_with_guidance_and_is_opt_in() -> None:
         ('{"email": "j.okafor@acme-corp.co.uk"}', "pii-hardcoded-email"),
         ("  emailAddress: 'p.nguyen@hospital.org'", "pii-hardcoded-email"),
         ("'email' => 'tom.baker@outlook.com',", "pii-hardcoded-email"),
-        ('email = "support@acme.com"', "pii-hardcoded-email"),
-        ('email = "noreply@company.io"', "pii-hardcoded-email"),
-        ('email = "info@example.gov"', "pii-hardcoded-email"),
         ('<a href="mailto:person@example.gov">Contact</a>', "pii-hardcoded-email"),
-        ('<a href="mailto:support@acme.com">Support</a>', "pii-hardcoded-email"),
         ('phone = "+44 7700 912345"', "pii-hardcoded-phone"),
         ('"phoneNumber": "(415) 867-2309"', "pii-hardcoded-phone"),
         ('ssn = "219-09-9999"', "pii-hardcoded-ssn"),
@@ -51,6 +46,19 @@ def test_pack_loads_with_guidance_and_is_opt_in() -> None:
 )
 def test_real_looking_values_are_flagged(line: str, rule: str) -> None:
     assert rule in hits(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'email = "support@acme.com"',
+        'email = "noreply@company.io"',
+        'email = "info@example.gov"',
+        '<a href="mailto:support@acme.com">Support</a>',
+    ],
+)
+def test_role_mailboxes_are_ignored(line: str) -> None:
+    assert "pii-hardcoded-email" not in hits(line)
 
 
 @pytest.mark.parametrize(

@@ -1,11 +1,3 @@
-
-/**
- * `argus-codescan scan pii` and `scan privacy` (#259): the same checks as argus-scan's
- * `argus scan pii` / `argus scan privacy`, with the same rule ids.
- *
- * Argus finds code patterns, not legal compliance.
- */
-
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { runNativeSast, sharedRules, type Rule } from "./native-sast.js";
@@ -24,7 +16,7 @@ const LOCKFILES = new Set([
 
 const DATA_EXT = new Set([
   ".json", ".yaml", ".yml", ".csv", ".tsv", ".sql",
-  ".xml", ".properties", ".ini", ".toml", ".log",
+  ".xml", ".properties", ".ini", ".toml",
 ]);
 
 const MAX_FILE = 2 * 1024 * 1024;
@@ -32,32 +24,24 @@ const PAN_RULE = "pci-pan-in-source";
 const EMAIL_RULE = "pii-hardcoded-email";
 
 /**
- * UI directories where public contact addresses and mailto links
- * should have reduced severity.
+ * Only frontend source files inside UI directories receive reduced severity.
+ * Data files, backend files and non-UI source files retain their configured levels.
  */
+const UI_EXT = new Set([
+  ".js", ".jsx", ".ts", ".tsx", ".html", ".htm", ".vue", ".svelte",
+]);
+
 function isUiFile(file: string): boolean {
-  return file.split("/").some((part) =>
+  const parts = file.split("/");
+  const directoryMatch = parts.some((part) =>
     ["components", "app", "pages"].includes(part.toLowerCase()),
   );
-}
+  const filename = parts[parts.length - 1] ?? "";
+  const extension = filename.includes(".")
+    ? filename.slice(filename.lastIndexOf(".")).toLowerCase()
+    : "";
 
-function isRoleEmail(line: string): boolean {
-  return /\b(?:no-?reply|support|info|admin|hello|contact|sales|team|security|privacy|abuse|postmaster|webmaster|billing|help|notifications?|alerts?|ops|dev|test|user|demo|example)@/i.test(line);
-}
-
-function emailSeverity(
-  severity: Finding["severity"],
-  file: string,
-  line: string,
-): Finding["severity"] {
-  if (
-    isUiFile(file) &&
-    (/mailto:/i.test(line) || isRoleEmail(line))
-  ) {
-    return downgrade(severity);
-  }
-
-  return severity;
+  return directoryMatch && UI_EXT.has(extension);
 }
 
 /** In tests and docs, sample people are the norm: only government ID numbers are reported. */
@@ -65,7 +49,6 @@ const REPORT_IN_TESTS = new Set([
   "pii-hardcoded-ssn",
   "pii-hardcoded-uk-nino",
 ]);
-
 const KNOWN_TEST_PANS = new Set([
   "4111111111111111",
   "4242424242424242",
@@ -115,7 +98,6 @@ function panLengthOk(digits: string): boolean {
   if (digits.startsWith("34") || digits.startsWith("37")) {
     return digits.length === 15;
   }
-
   if (digits.startsWith("4")) {
     return [13, 16, 19].includes(digits.length);
   }
@@ -155,8 +137,7 @@ function lineHasRealPan(rule: Rule, line: string, dataFile = false): boolean {
     rule.pattern.source,
     `${rule.pattern.flags.replace("g", "")}g`,
   );
-
-  for (const m of line.matchAll(re)) {
+ for (const m of line.matchAll(re)) {
     const digits = m[0].replace(/[ -]/g, "");
 
     if (
@@ -211,7 +192,7 @@ function walk(
       out.push(full);
     }
   }
-}
+  }
 
 function isDataFile(name: string): boolean {
   if (LOCKFILES.has(name)) return false;
@@ -270,8 +251,7 @@ export async function runPiiScan(target: string): Promise<ScanResult> {
         lineText ??
         readLines(join(root, f.file ?? ""), cache)[(f.line ?? 1) - 1] ??
         "";
-
-      if (
+if (
         f.context === "test" ||
         f.context === "docs" ||
         !panRule ||
@@ -307,15 +287,9 @@ export async function runPiiScan(target: string): Promise<ScanResult> {
 
     if (!keep(f)) return false;
 
-    if (f.ruleId === EMAIL_RULE) {
-      const lineText =
-        readLines(join(root, f.file ?? ""), cache)[(f.line ?? 1) - 1] ?? "";
-
-      f.severity = emailSeverity(
-        f.severity,
-        f.file ?? "",
-        lineText,
-      );
+    if (f.ruleId === EMAIL_RULE && isUiFile(f.file ?? "")) {
+      f.severity = "low";
+      f.confidence = "low";
     }
 
     return true;
@@ -334,7 +308,7 @@ export async function runPiiScan(target: string): Promise<ScanResult> {
     files.push(target);
   }
 
-  for (const file of files) {
+    for (const file of files) {
     try {
       if (statSync(file).size > MAX_FILE) continue;
     } catch {
@@ -441,7 +415,6 @@ function finding(
     confidence: "low",
   };
 }
-
 export async function runPrivacyScan(target: string): Promise<ScanResult> {
   const result = await runNativeSast(target, {
     rules: sharedRules("privacy-gdpr", "pii"),
@@ -520,8 +493,7 @@ export async function runPrivacyScan(target: string): Promise<ScanResult> {
       }
     }
   }
-
-  const trackers = result.findings.filter(
+const trackers = result.findings.filter(
     (f) => f.ruleId === "privacy-third-party-tracker",
   );
 

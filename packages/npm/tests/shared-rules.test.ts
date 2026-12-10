@@ -1,3 +1,4 @@
+
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -89,23 +90,23 @@ describe("scan pii", () => {
     expect(r.findings.find((f) => f.file === "tests/data.yaml")?.severity).toBe("moderate");
   });
 
-  it("downgrades role and mailto emails only in UI files (#294)", async () => {
+  it("ignores role mailboxes and downgrades personal emails only in UI files (#294)", async () => {
     const dir = project({
       "components/Contact.tsx":
         'const email = "support@example.gov";\n' +
-        '<a href="mailto:info@example.gov">Contact</a>\n' +
-        'const personal = "jane.doe@example.gov";\n',
+        '<a href="mailto:jane.doe@example.gov">Contact</a>\n' +
+        'const contact_email = "jane.doe@example.gov";\n',
       "data/contacts.json":
-        '{"email": "support@example.gov"}\n',
+        '{"email": "jane.doe@example.gov"}\n',
     });
 
     const r = await runPiiScan(dir);
     const emails = r.findings.filter((f) => f.ruleId === "pii-hardcoded-email");
 
-    expect(emails).toHaveLength(4);
-    expect(emails.find((f) => f.file === "components/Contact.tsx" && f.line === 1)?.severity).toBe("low");
+    expect(emails).toHaveLength(3);
+    expect(emails.some((f) => f.file === "components/Contact.tsx" && f.line === 1)).toBe(false);
     expect(emails.find((f) => f.file === "components/Contact.tsx" && f.line === 2)?.severity).toBe("low");
-    expect(emails.find((f) => f.file === "components/Contact.tsx" && f.line === 3)?.severity).toBe("moderate");
+    expect(emails.find((f) => f.file === "components/Contact.tsx" && f.line === 3)?.severity).toBe("low");
     expect(emails.find((f) => f.file === "data/contacts.json")?.severity).toBe("moderate");
   });
 
