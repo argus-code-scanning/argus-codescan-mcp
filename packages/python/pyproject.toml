@@ -53,6 +53,11 @@ all-tools = [
     "detect-secrets>=1.4.0",
     "checkov>=3.0.0",
     "ansible-lint>=6.0.0",
+    # Security floors for the tools' own dependencies: checkov evaluates scanned
+    # Terraform with asteval (sandbox escape before 1.0.9); filelock <4.3 has
+    # local lock-file races. Both pick older checkov / safety releases that allow them.
+    "asteval>=1.0.9",
+    "filelock>=4.3.0",
 ]
 dev = [
     "pytest>=7.0.0",
