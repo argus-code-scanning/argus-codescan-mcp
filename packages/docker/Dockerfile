@@ -10,11 +10,38 @@
 #   docker run --rm -v $(pwd):/workspace ghcr.io/okirigabriel/argus-codescan-mcp \
 #     scan all /workspace
 
-# ── govulncheck (pinned Go builder stage) ───────────────────────────────────
+# ── Go tools, built from source (pinned Go builder stage) ────────────────────
+# Built with this Go toolchain rather than downloaded: the gitleaks and KICS release
+# binaries are compiled with older Go versions whose standard library has known CVEs.
+# go install checks every module against sum.golang.org, so the source is verified the
+# same way the downloaded binaries are verified by sha256. The retry loop covers the
+# module proxy's occasional 502s.
 
-FROM golang:1.27.4-trixie AS govulncheck-builder
+FROM golang:1.27.4-trixie AS go-builder
 
-RUN go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath
+
+ARG GOVULNCHECK_VERSION=1.10.0
+ARG GITLEAKS_VERSION=8.30.1
+ARG KICS_VERSION=2.1.20
+
+# KICS also needs its query library (assets/), copied from the same verified module.
+# Each line: package@version and the -X flag that stamps the version, as release builds do.
+RUN printf '%s %s\n' \
+        "golang.org/x/vuln/cmd/govulncheck@v${GOVULNCHECK_VERSION}" "" \
+        "github.com/zricethezav/gitleaks/v8@v${GITLEAKS_VERSION}" "-X=github.com/zricethezav/gitleaks/v8/version.Version=v${GITLEAKS_VERSION}" \
+        "github.com/Checkmarx/kics/v2/cmd/console@v${KICS_VERSION}" "-X=github.com/Checkmarx/kics/v2/internal/constants.Version=${KICS_VERSION}" \
+    | while read -r pkg ldflag; do \
+      ok=; for i in 1 2 3 4 5; do \
+        if go install -ldflags="$ldflag" "$pkg"; then ok=1; break; fi; \
+        echo "go install $pkg failed (attempt $i), retrying" >&2; sleep $((i * 10)); \
+      done; \
+      [ -n "$ok" ] || { echo "could not build $pkg" >&2; exit 1; }; \
+    done \
+    && mv /go/bin/console /go/bin/kics \
+    && mkdir -p /opt/kics \
+    && cp -r "$(go env GOMODCACHE)/github.com/!checkmarx/kics/v2@v${KICS_VERSION}/assets" /opt/kics/assets \
+    && chmod -R u+w,go+rX /opt/kics
 
 # Node.js from the official image: Debian's nodejs/npm packages are Node 18 with
 # bundled npm libraries (tar, undici, …) that Debian doesn't patch.
@@ -27,8 +54,10 @@ ARG TARGETARCH
 
 # ── Go toolchain and govulncheck from the builder stage ──────────────────────
 
-COPY --from=govulncheck-builder /usr/local/go /usr/local/go
-COPY --from=govulncheck-builder /go/bin/govulncheck /usr/local/bin/govulncheck
+COPY --from=go-builder /usr/local/go /usr/local/go
+COPY --from=go-builder /go/bin/govulncheck /go/bin/gitleaks /go/bin/kics /usr/local/bin/
+COPY --from=go-builder /opt/kics /opt/kics
+ENV KICS_QUERIES_PATH=/opt/kics/assets/queries
 ENV PATH="/usr/local/go/bin:${PATH}"
 
 # ── System packages ──────────────────────────────────────────────────────────
@@ -105,21 +134,6 @@ RUN case "${TARGETARCH}" in \
     && tar -xzf /tmp/trivy.tgz -C /usr/local/bin trivy \
     && rm /tmp/trivy.tgz
 
-# ── Gitleaks ─────────────────────────────────────────────────────────────────
-
-ARG GITLEAKS_VERSION=8.30.1
-ARG GITLEAKS_SHA256_AMD64=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-ARG GITLEAKS_SHA256_ARM64=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
-
-RUN case "${TARGETARCH}" in \
-         amd64) A=x64; SUM="${GITLEAKS_SHA256_AMD64}" ;; \
-         arm64) A=arm64; SUM="${GITLEAKS_SHA256_ARM64}" ;; \
-         *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
-       esac \
-    && fetch-verified "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${A}.tar.gz" "${SUM}" /tmp/gitleaks.tgz \
-    && tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks \
-    && rm /tmp/gitleaks.tgz
-
 # ── TruffleHog ───────────────────────────────────────────────────────────────
 
 ARG TRUFFLEHOG_VERSION=3.100.1
@@ -134,21 +148,6 @@ RUN case "${TARGETARCH}" in \
     && fetch-verified "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_linux_${TARGETARCH}.tar.gz" "${SUM}" /tmp/trufflehog.tgz \
     && tar -xzf /tmp/trufflehog.tgz -C /usr/local/bin trufflehog \
     && rm /tmp/trufflehog.tgz
-
-# ── tfsec ────────────────────────────────────────────────────────────────────
-
-ARG TFSEC_VERSION=1.28.14
-ARG TFSEC_SHA256_AMD64=329ae7f67f2f1813ebe08de498719ea7003c75d3ca24bb0b038369062508008e
-ARG TFSEC_SHA256_ARM64=13dcbd3602027be49ce6cab7e1c24b0a8e833f0143fe327b0a13b87686541ce0
-
-RUN case "${TARGETARCH}" in \
-         amd64) SUM="${TFSEC_SHA256_AMD64}" ;; \
-         arm64) SUM="${TFSEC_SHA256_ARM64}" ;; \
-         *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
-       esac \
-    && fetch-verified "https://github.com/aquasecurity/tfsec/releases/download/v${TFSEC_VERSION}/tfsec_${TFSEC_VERSION}_linux_${TARGETARCH}.tar.gz" "${SUM}" /tmp/tfsec.tgz \
-    && tar -xzf /tmp/tfsec.tgz -C /usr/local/bin tfsec \
-    && rm /tmp/tfsec.tgz
 
 # ── tflint ───────────────────────────────────────────────────────────────────
 
@@ -165,22 +164,6 @@ RUN case "${TARGETARCH}" in \
     && unzip -q /tmp/tflint.zip -d /usr/local/bin \
     && rm /tmp/tflint.zip \
     && chmod +x /usr/local/bin/tflint
-
-# ── KICS ─────────────────────────────────────────────────────────────────────
-# Pin version: v2.1.21+ tags may ship without linux binaries.
-
-ARG KICS_VERSION=2.1.20
-ARG KICS_SHA256_AMD64=8a5aa375ccfdc0ddd1114eddf1f9638ad7f6122e98d12a592207509dbe6d81f8
-ARG KICS_SHA256_ARM64=486d65b634316299deaa3620888609521c32437c09dbfcb49f8b6eb442b1244b
-
-RUN case "${TARGETARCH}" in \
-         amd64) SUM="${KICS_SHA256_AMD64}" ;; \
-         arm64) SUM="${KICS_SHA256_ARM64}" ;; \
-         *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
-       esac \
-    && fetch-verified "https://github.com/Checkmarx/kics/releases/download/v${KICS_VERSION}/kics_${KICS_VERSION}_linux_${TARGETARCH}.tar.gz" "${SUM}" /tmp/kics.tgz \
-    && tar -xzf /tmp/kics.tgz -C /usr/local/bin kics \
-    && rm /tmp/kics.tgz
 
 # ── Terraform ────────────────────────────────────────────────────────────────
 
