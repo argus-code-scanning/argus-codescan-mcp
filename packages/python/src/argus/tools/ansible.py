@@ -233,11 +233,14 @@ async def run_kics_ansible(
         return result
 
     with tempfile.TemporaryDirectory() as tmpdir:
+        # Run KICS from the temp dir, not the user's cwd: KICS 2.x deadlocks when the
+        # scan root is also its cwd and holds a .terraform folder (checkConditions
+        # holds a read lock and calls AddExcluded, which takes the write lock).
         cmd = [
             "kics",
             "scan",
             "--path",
-            target,
+            os.path.abspath(target),
             "--type",
             "Ansible",
             "--output-path",
@@ -252,7 +255,7 @@ async def run_kics_ansible(
         if extra_args:
             cmd.extend(extra_args)
 
-        code, stdout, stderr = await run_command(cmd, timeout=timeout)
+        code, stdout, stderr = await run_command(cmd, cwd=tmpdir, timeout=timeout)
         result.raw_output = stdout + stderr
 
         report_file = os.path.join(tmpdir, "kics-ansible-report.json")
