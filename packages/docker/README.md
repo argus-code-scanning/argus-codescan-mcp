@@ -15,7 +15,7 @@ A Docker image bundling the Argus MCP server **and all supported scanners** — 
 | detect-secrets | Secret scanning |
 | Gitleaks / TruffleHog | Secret scanning |
 | Checkov | IaC misconfigurations |
-| tfsec / tflint / terraform | Terraform security |
+| tflint / terraform / Trivy config | Terraform security (tfsec's checks now live in Trivy) |
 | KICS | IaC (Terraform, K8s, Ansible, …) |
 | ansible-lint | Ansible playbook linting |
 | Nikto | Web server scanner |
