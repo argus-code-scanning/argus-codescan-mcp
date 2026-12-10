@@ -4,5 +4,5 @@ Provides SAST, DAST, SCA, secret scanning, and IaC security scanning
 via the Model Context Protocol.
 """
 
-__version__ = "0.16.2"
+__version__ = "0.17.0"
 __all__ = ["__version__"]

@@ -4,10 +4,10 @@
 # so users get everything in a single pull with no local installs.
 #
 # Usage (MCP server via stdio):
-#   docker run --rm -i -v $(pwd):/workspace ghcr.io/okirigabriel/argus-codescan-mcp
+#   docker run --rm -i -v $(pwd):/workspace ghcr.io/argus-code-scanning/argus-codescan-mcp
 #
 # Usage (one-shot CLI scan):
-#   docker run --rm -v $(pwd):/workspace ghcr.io/okirigabriel/argus-codescan-mcp \
+#   docker run --rm -v $(pwd):/workspace ghcr.io/argus-code-scanning/argus-codescan-mcp \
 #     scan all /workspace
 
 # ── Go tools, built from source (pinned Go builder stage) ────────────────────
