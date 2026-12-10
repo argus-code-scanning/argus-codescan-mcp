@@ -485,6 +485,7 @@ def _js_taint_findings(root: Path, base: Path) -> tuple[list[Finding], int, bool
                     ),
                     fix_guidance=(
                         "Keep the SQL text constant and pass values separately: "
+                        # argus-ignore[db-django-raw-query]: fix-guidance text, not a query
                         'db.query("SELECT … WHERE id = $1", [id]), knex.raw("… = ?", [id]), '
                         "prisma.$queryRaw`… ${id}` (tagged template, not $queryRawUnsafe). For "
                         "identifiers (column / table names) check against an allowlist."
