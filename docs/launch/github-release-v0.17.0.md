@@ -19,6 +19,7 @@
   npx argus-codescan scan all . --format junit --no-csv > argus-junit.xml
   ```
 - **Fixed:** `malware-pastebin-payload` flagged any `raw.githubusercontent.com` URL with a `/shell` directory in it, such as `…/packages/shell/install.sh`. It now matches only files named `payload`, `shell` or `backdoor` (`…/shell.sh`, `…/payload`). (#392)
+- **Fixed:** Terraform and Ansible scans no longer hang when the scanned folder has a `.terraform` directory. KICS deadlocks when it runs from the folder it scans, so Argus now runs it from a temp directory. (#396)
 - **Security (Docker image):** (#392, #394)
   - No more `curl … | sh` from upstream `main` branches: every downloaded tool is a pinned release checked against the project's published sha256, and Nikto is pinned to a commit.
   - gitleaks and KICS are built from source with Go 1.27, clearing their Go standard-library CVEs.
