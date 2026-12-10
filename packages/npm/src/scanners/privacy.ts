@@ -1,3 +1,9 @@
+/**
+ * `argus-codescan scan pii` and `scan privacy` (#259): the same checks as argus-scan's
+ * `argus scan pii` / `argus scan privacy`, with the same rule ids.
+ *
+ * Argus finds code patterns, not legal compliance.
+ */
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { runNativeSast, sharedRules, type Rule } from "./native-sast.js";
@@ -28,7 +34,7 @@ const EMAIL_RULE = "pii-hardcoded-email";
  * Data files, backend files and non-UI source files retain their configured levels.
  */
 const UI_EXT = new Set([
-  ".js", ".jsx", ".ts", ".tsx", ".html", ".htm", ".vue", ".svelte",
+  ".js", ".jsx", ".ts", ".tsx", ".html", ".htm", ".css", ".vue", ".svelte",
 ]);
 
 function isUiFile(file: string): boolean {
@@ -271,8 +277,7 @@ if (
     if (
       f.context &&
       id.startsWith("pii-hardcoded") &&
-      !REPORT_IN_TESTS.has(id) &&
-      id !== EMAIL_RULE
+      !REPORT_IN_TESTS.has(id)
     ) {
       skipped++;
       return false;

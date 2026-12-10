@@ -73,7 +73,7 @@ describe("scan pii", () => {
       "exports/payments.csv": "name,card\nMargaret,4539 1488 0343 6467\nsample,4111 1111 1111 1111\n",
       ".env": "ADMIN_EMAIL='olu.adebayo@gmail.com'\n",
       "package-lock.json": '{"email": "maintainer@gmail.com"}\n',
-      "tests/data.yaml": 'ssn: "219-09-9999"\nfirst_name: "Margaret"\n',
+      "tests/data.yaml": 'ssn: "219-09-9999"\nfirst_name: "Margaret"\nemail: "maria.gonzalez@gmail.com"\n',
     });
     const r = await runPiiScan(dir);
     const at = new Set(r.findings.map((f) => `${f.file}:${f.ruleId}`));
@@ -84,10 +84,25 @@ describe("scan pii", () => {
     expect(at).toContain("exports/payments.csv:pci-pan-in-source");
     expect(at).toContain(".env:pii-hardcoded-email");
     expect(at).toContain("tests/data.yaml:pii-hardcoded-ssn");
+    expect(at).not.toContain("tests/data.yaml:pii-hardcoded-email");
     expect(at).not.toContain("tests/data.yaml:pii-hardcoded-name");
     expect([...at].some((k) => k.startsWith("package-lock.json"))).toBe(false);
     expect(r.findings.filter((f) => f.ruleId === "pci-pan-in-source")).toHaveLength(1);
     expect(r.findings.find((f) => f.file === "tests/data.yaml")?.severity).toBe("moderate");
+  });
+
+  it("skips personal email findings in tests directories", async () => {
+    const dir = project({
+      "tests/example.py": 'email = "maria.gonzalez@gmail.com"\n',
+    });
+
+    const r = await runPiiScan(dir);
+
+    expect(
+      r.findings.some(
+        (f) => f.file === "tests/example.py" && f.ruleId === "pii-hardcoded-email",
+      ),
+    ).toBe(false);
   });
 
   it("ignores role mailboxes and downgrades personal emails only in UI files (#294)", async () => {

@@ -10,7 +10,7 @@ Three parts:
   ``argus scan pci``)
 
 The rule engine covers source files. Data files where real customer data tends to end up
-(JSON / YAML / CSV fixtures, .env, SQL dumps, .properties, XML, logs) are checked line by line
+(JSON / YAML / CSV fixtures, .env, SQL dumps, .properties, XML) are checked line by line
 with the same rules.
 """
 
@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 from pathlib import Path
 
 from argus_languages.noise import path_context
@@ -45,7 +44,6 @@ _DATA_SUFFIXES = frozenset(
         ".properties",
         ".ini",
         ".toml",
-        ".log",
     }
 )
 
@@ -89,6 +87,20 @@ _DOWNGRADE = {
     Severity.MEDIUM: Severity.LOW,
     Severity.LOW: Severity.INFO,
 }
+
+_FRONTEND_SUFFIXES = frozenset(
+    {
+        ".html",
+        ".htm",
+        ".css",
+        ".js",
+        ".jsx",
+        ".ts",
+        ".tsx",
+        ".vue",
+        ".svelte",
+    }
+)
 
 
 def _is_data_file(path: Path) -> bool:
@@ -150,23 +162,16 @@ def _skip_in_context(rule_id: str, context: str) -> bool:
         bool(context)
         and rule_id.startswith("pii-hardcoded")
         and rule_id not in _REPORT_IN_TESTS
-        and rule_id != "pii-hardcoded-email"
     )
 
 
 def _is_ui_file(file: str) -> bool:
-    return any(
-        part.lower() in {"components", "app", "pages"}
-        for part in Path(file).parts
-    )
-
-
-def _is_role_email(line: str) -> bool:
-    return bool(
-        re.search(
-            r"\b(?:no-?reply|support|info|admin|hello|contact|sales|team|security|privacy|abuse|postmaster|webmaster|billing|help|notifications?|alerts?|ops|dev|test|user|demo|example)@",
-            line,
-            re.IGNORECASE,
+    path = Path(file)
+    return (
+        path.suffix.lower() in _FRONTEND_SUFFIXES
+        and any(
+            part.lower() in {"components", "app", "pages"}
+            for part in path.parts
         )
     )
 
@@ -242,11 +247,11 @@ async def run_pii_scan(target: str) -> ScanResult:
             continue
 
         severity = _SEV_MAP.get(item.severity, Severity.INFO)
+        confidence = getattr(item, "confidence", "")
 
         if item.rule_id == "pii-hardcoded-email" and _is_ui_file(item.file):
-            line_text = source_line(item.file, item.line)
-            if "mailto:" in line_text.lower() or _is_role_email(line_text):
-                severity = _DOWNGRADE.get(severity, severity)
+            severity = Severity.LOW
+            confidence = "low"
 
         result.findings.append(
             _finding(
@@ -255,14 +260,14 @@ async def run_pii_scan(target: str) -> ScanResult:
                 severity,
                 item.file,
                 item.line,
-                confidence=getattr(item, "confidence", ""),
+                confidence=confidence,
                 context=context,
                 fix=getattr(item, "fix_guidance", "") or "",
                 description=item.description or "",
             )
         )
 
-    # 2. Data files (fixtures, dumps, config and logs) with the same rules.
+    # 2. Data files (fixtures, dumps and config) with the same rules.
     data_rules = [
         r for r in rules
         if r.id.startswith("pii-hardcoded") or r.id == _PAN_RULE_ID
@@ -304,9 +309,7 @@ async def run_pii_scan(target: str) -> ScanResult:
 
                 severity = _SEV_MAP.get(rule.severity, Severity.INFO)
 
-                # Email findings in data files, fixtures and logs retain their
-                # original severity, even when the file is in a test context.
-                if context and rule.id != "pii-hardcoded-email":
+                if context:
                     severity = _DOWNGRADE.get(severity, severity)
 
                 result.findings.append(
