@@ -18,7 +18,7 @@ argus review .                           # only files changed vs HEAD (add --sta
 
 **Built in** below means it works right after install. **Optional** means Argus uses the tool if it is on your PATH and skips it otherwise; the report lists what was skipped.
 
-Online lookups (OSV) send only package names and versions. Use `--no-network` to turn them off.
+Online lookups (OSV) send only package names and versions. Use `--no-network` to turn them off; in the npm package it also skips the one-time Opengrep download.
 
 ---
 
@@ -84,7 +84,7 @@ npx argus-codescan review --staged       # before a commit
 |---|---|---|
 | Dependencies (CVEs) | `npm audit` in every project of a monorepo, split into runtime and dev, with the installed version | npm and Python |
 | Source code | `eval`, SQL built from variables, command injection, XSS (`innerHTML`, `dangerouslySetInnerHTML`), NoSQL injection, SSRF, path traversal, open redirects (`res.redirect` to a request value), weak crypto, hardcoded secrets | npm and Python |
-| ESLint security rules + Opengrep | Extra JS/TS rules; Opengrep downloads itself on first use | npm |
+| ESLint security rules + Opengrep | Extra JS/TS rules; Opengrep downloads itself on first use (skipped with `--no-network`) | npm |
 | Known-malicious packages | `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` against OSV `MAL-` | Python (`argus scan sca .`) |
 | Install-script malware | `postinstall` / `preinstall` hooks that download and run code, run inline code or decode payloads | Python (`argus scan malware .`) |
 | Worm behaviour | Credential harvesting plus exfiltration, package code that runs `npm publish`, obfuscated JS, crypto-wallet hijacking, clipboard address swappers, permit-phishing drainers | Python (`argus scan malware .`) |

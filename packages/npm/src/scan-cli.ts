@@ -42,7 +42,7 @@ OPTIONS:
   --fail-on critical|high|medium|low|never   (moderate = medium)
   --fail-on-low-confidence    Let low-confidence rule matches trigger --fail-on too
   --policy <file>             .argus.yml to use (default: found by walking up from the target)
-  --no-network                Skip the OSV dependency lookup (also ARGUS_NO_NETWORK=1)
+  --no-network                No network: skip the OSV lookup and the Opengrep download (also ARGUS_NO_NETWORK=1)
 
 FALSE POSITIVES:
   Add  // argus-ignore[rule-id]: reason  on the line (or the line above) to silence

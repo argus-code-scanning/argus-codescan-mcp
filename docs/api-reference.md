@@ -540,8 +540,11 @@ argus compare baseline.json current.json --fail-on-new
 | `json` | ✅ | ✅ | CI artifacts, baseline storage |
 | `sarif` | ✅ | ✅ | GitHub Code Scanning upload |
 | `table` | ✅ | ❌ | Terminal summary |
+| `junit` | ✅ | ❌ | JUnit XML test report (Jenkins, Azure Pipelines, CircleCI, GitLab, TeamCity) |
 
 SARIF export: `argus scan code . --format sarif -o argus.sarif`
+
+JUnit export: `argus scan all . --format junit -o argus-junit.xml --fail-on high`. Each finding is a test case; findings at or above `--fail-on` are failures (the rule title is the message and its fix guidance the body), and the rest are skipped. Files are written as UTF-8, and personal data is redacted as in SARIF (`--no-redact-pii` to keep it).
 
 ### Changed-file scans (pull requests)
 

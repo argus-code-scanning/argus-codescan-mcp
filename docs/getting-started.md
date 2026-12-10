@@ -200,6 +200,8 @@ argus-scan tools
 argus-scan scan sast /myapp              # Markdown (default)
 argus-scan scan sast /myapp -f table     # compact terminal table
 argus-scan scan sast /myapp -f json      # raw JSON
+argus-scan scan sast /myapp -f sarif -o argus.sarif      # GitHub Code Scanning
+argus-scan scan sast /myapp -f junit -o argus-junit.xml  # JUnit XML for Jenkins, Azure, CircleCI
 argus-scan scan sast /myapp -o report.md # save to file
 ```
 

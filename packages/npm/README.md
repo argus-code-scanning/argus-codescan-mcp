@@ -103,7 +103,7 @@ npx argus-codescan scan sast ./src --fail-on high
 |---------|----------------|
 | **argus-native** | SQL injection patterns, XSS, eval/exec, weak crypto, hardcoded secrets, CORS |
 | **eslint-security** | Unsafe regex, child_process, eval, prototype issues in JS/JSX |
-| **opengrep** | Auto-downloads on first scan (Semgrep-compatible deep rules, no pip) |
+| **opengrep** | Auto-downloads on first scan (Semgrep-compatible deep rules, no pip); `--no-network` skips it |
 
 **File types:** `.js` `.jsx` `.ts` `.tsx` `.mjs` `.cjs`, plus `.py` `.java` `.kt` `.go` `.rs` `.php` `.rb` `.cs` and Spring config with the built-in rules (see [Java, Kotlin, Go, Rust…](#java-kotlin-go-rust-php-flutter-terraform-ansible))
 
@@ -203,6 +203,8 @@ Add `reports/` to `.gitignore` if you don't want CSV files committed.
 | `--no-csv` | Skip writing CSV file |
 | `--format json` | Print JSON to terminal instead of table |
 | `--format csv` | Print CSV to terminal |
+| `--format junit` | Print JUnit XML (Jenkins, Azure Pipelines, CircleCI, GitLab test reports); use with `--no-csv` |
+| `--no-network` | No network calls: skips the OSV dependency lookup and the Opengrep download (also `ARGUS_NO_NETWORK=1`) |
 | `--fail-on high` | Exit code 1 if high+ findings (for CI/CD) |
 | `--fail-on-low-confidence` | Also let low-confidence rule matches trigger `--fail-on` |
 
@@ -212,6 +214,7 @@ Examples:
 npx argus-codescan scan all . --format json
 npx argus-codescan scan sast . --no-csv
 npx argus-codescan scan sca . --fail-on moderate
+npx argus-codescan scan all . --format junit --no-csv > argus-junit.xml
 ```
 
 ### Cutting false positives
@@ -296,7 +299,7 @@ argus scan code /path/to/project
 | **Gitleaks** | [gitleaks.io](https://github.com/gitleaks/gitleaks) | Deeper secret scanning |
 | **semgrep** | `pip install semgrep` | Used instead of opengrep if on PATH |
 
-Everything works without these — opengrep auto-downloads on first SAST scan.
+Everything works without these — opengrep auto-downloads on first SAST scan (one line on stderr says so; `--no-network` or `ARGUS_NO_NETWORK=1` skips the download).
 
 ---
 
