@@ -295,11 +295,14 @@ async def run_kics_terraform(
 
     with tempfile.TemporaryDirectory() as tmpdir:
         report_file = os.path.join(tmpdir, "kics-report.json")
+        # Run KICS from the temp dir, not the user's cwd: KICS 2.x deadlocks when the
+        # scan root is also its cwd and holds a .terraform folder (checkConditions
+        # holds a read lock and calls AddExcluded, which takes the write lock).
         cmd = [
             "kics",
             "scan",
             "--path",
-            target,
+            os.path.abspath(target),
             "--type",
             "Terraform",
             "--output-path",
@@ -314,7 +317,7 @@ async def run_kics_terraform(
         if extra_args:
             cmd.extend(extra_args)
 
-        code, stdout, stderr = await run_command(cmd, timeout=timeout)
+        code, stdout, stderr = await run_command(cmd, cwd=tmpdir, timeout=timeout)
         result.raw_output = stdout + stderr
 
         if os.path.exists(report_file):
