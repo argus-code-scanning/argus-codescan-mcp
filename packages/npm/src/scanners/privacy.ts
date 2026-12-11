@@ -4,6 +4,7 @@
  *
  * Argus finds code patterns, not legal compliance.
  */
+
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { runNativeSast, sharedRules, type Rule } from "./native-sast.js";

@@ -1,4 +1,3 @@
-
 """`argus scan pii`: personal data hardcoded or mishandled in code, config and fixtures (#52).
 
 Three parts:
