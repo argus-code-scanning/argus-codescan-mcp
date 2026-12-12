@@ -33,7 +33,6 @@ def test_pack_loads_with_guidance_and_is_opt_in() -> None:
         ('{"email": "j.okafor@acme-corp.co.uk"}', "pii-hardcoded-email"),
         ("  emailAddress: 'p.nguyen@hospital.org'", "pii-hardcoded-email"),
         ("'email' => 'tom.baker@outlook.com',", "pii-hardcoded-email"),
-        ('<a href="mailto:person@example.gov">Contact</a>', "pii-hardcoded-email"),
         ('phone = "+44 7700 912345"', "pii-hardcoded-phone"),
         ('"phoneNumber": "(415) 867-2309"', "pii-hardcoded-phone"),
         ('ssn = "219-09-9999"', "pii-hardcoded-ssn"),

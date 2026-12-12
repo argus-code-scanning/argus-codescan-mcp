@@ -333,14 +333,7 @@ if (
 
         seen.add(key);
 
-        // Email findings in data files always retain their configured severity.
-        // Other PII findings retain the existing test/docs context handling.
-        const severity =
-          rule.id === EMAIL_RULE
-            ? rule.severity
-            : context
-              ? downgrade(rule.severity)
-              : rule.severity;
+        const severity = context ? downgrade(rule.severity) : rule.severity;
 
         const finding: Finding = {
           title: rule.title,
