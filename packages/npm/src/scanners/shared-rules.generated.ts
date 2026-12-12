@@ -394,7 +394,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "pack": "pii-hardcoded",
     "title": "Personal email address hardcoded",
     "severity": "moderate",
-    "source": "^(?!.*\\bexamples?[\"']?\\s*[:=(]).*?(?:\\b|(?<=_))e_?mail(?:_?address)?[\"']?\\s*[:=]>?\\s*[\"'](?!(?:no-?reply|support|info|admin|hello|contact|sales|team|security|privacy|abuse|postmaster|webmaster|billing|help|notifications?|alerts?|ops|dev|test|user|demo|example)@)[A-Za-z0-9._%+-]+@(?![^\"']*\\b(?:example\\.(?:com|org|net)|[a-z0-9.-]+\\.(?:test|example|invalid|localhost|local))\\b)[A-Za-z0-9.-]+\\.[A-Za-z]{2,}[\"']",
+    "source": "^(?!.*\\bexamples?[\"']?\\s*[:=(]).*?(?:(?:\\b|(?<=_))e_?mail(?:_?address)?[\"']?\\s*[:=]>?\\s*[\"']|mailto:)(?!(?:no-?reply|support|info|admin|hello|contact|sales|team|security|privacy|abuse|postmaster|webmaster|billing|help|notifications?|alerts?|ops|dev|test|user|demo|example)@)[A-Za-z0-9._%+-]+@(?![^\"']*\\b(?:example\\.(?:com|org|net)|[a-z0-9.-]+\\.(?:test|example|invalid|localhost|local))\\b)[A-Za-z0-9.-]+\\.[A-Za-z]{2,}[\"']?",
     "flags": "i",
     "languages": [
       "javascript",
