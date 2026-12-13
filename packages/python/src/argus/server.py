@@ -101,7 +101,33 @@ async def read_resource(uri: str) -> list[types.TextResourceContents]:
     ]
 
 
+_SUMMARY_OPTION = {
+    "type": "boolean",
+    "description": (
+        "Group findings by rule (severity, count, top files, fix) instead "
+        "of listing each one. JSON adds a rule_groups list. Default: false"
+    ),
+    "default": False,
+}
+
+
+def _with_summary_option(tools: list[types.Tool]) -> list[types.Tool]:
+    """Give the scan tools the `summary` option (#385).
+
+    scan_vibe is left out: it already returns its own summary (score, verdict,
+    fix prompts).
+    """
+    for tool in tools:
+        if tool.name.startswith("scan_") and tool.name != "scan_vibe":
+            tool.input_schema["properties"]["summary"] = dict(_SUMMARY_OPTION)
+    return tools
+
+
 async def list_tools() -> list[types.Tool]:
+    return _with_summary_option(_tool_list())
+
+
+def _tool_list() -> list[types.Tool]:
     return [
         types.Tool(
             name="scan_sast",
@@ -1275,6 +1301,7 @@ async def _finish_scan(
     include_raw_json: bool = False,
     target_path: str | None = None,
     vibe: bool = False,
+    group_by_rule: bool = False,
 ) -> list[types.TextContent]:
     """Format scan output and optionally upload to the cloud dashboard."""
     from argus.formatters.sarif import aggregated_report_to_sarif
@@ -1325,6 +1352,15 @@ async def _finish_scan(
                 )
             ]
         report_dict["vibe"] = summary
+
+    if group_by_rule and fmt != "sarif":
+        from argus.rule_groups import format_rule_groups_markdown, group_findings_by_rule
+
+        groups = group_findings_by_rule(report_dict)
+        if fmt != "json":
+            text = format_rule_groups_markdown(groups, report.target) + upload_note
+            return [types.TextContent(type="text", text=text)]
+        report_dict["rule_groups"] = groups
 
     if fmt == "json":
         text = json.dumps(report_dict, indent=2)
@@ -1380,6 +1416,7 @@ async def _handle_scan_sast(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=fmt,
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
         include_raw_json=True,
         target_path=target,
     )
@@ -1408,6 +1445,7 @@ async def _handle_scan_dast(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=args.get("format", "markdown"),
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
     )
 
 
@@ -1442,6 +1480,7 @@ async def _handle_scan_sca(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=args.get("format", "markdown"),
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
     )
 
 
@@ -1470,6 +1509,7 @@ async def _handle_scan_secrets(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=args.get("format", "markdown"),
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
     )
 
 
@@ -1499,6 +1539,7 @@ async def _handle_scan_iac(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=args.get("format", "markdown"),
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
     )
 
 
@@ -1531,6 +1572,7 @@ async def _handle_scan_terraform(args: dict[str, Any]) -> list[types.TextContent
         timer=timer,
         fmt=args.get("format", "markdown"),
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
     )
 
 
@@ -1552,6 +1594,7 @@ async def _handle_scan_ansible(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=args.get("format", "markdown"),
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
     )
 
 
@@ -1568,6 +1611,7 @@ async def _handle_scan_ml(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=fmt,
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
         include_raw_json=True,
         target_path=target,
     )
@@ -1586,6 +1630,7 @@ async def _handle_scan_malware(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=fmt,
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
         include_raw_json=True,
         target_path=target,
     )
@@ -1604,6 +1649,7 @@ async def _handle_scan_threats(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=args.get("format", "markdown"),
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
         include_raw_json=True,
         target_path=target,
     )
@@ -1627,6 +1673,7 @@ async def _handle_scan_pci(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=fmt,
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
         include_raw_json=True,
         target_path=target,
     )
@@ -1643,6 +1690,7 @@ async def _handle_scan_pii(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=args.get("format", "markdown"),
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
         include_raw_json=True,
         target_path=target,
     )
@@ -1687,6 +1735,7 @@ async def _handle_scan_privacy(args: dict[str, Any]) -> list[types.TextContent]:
         timer=timer,
         fmt=args.get("format", "markdown"),
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
         include_raw_json=True,
         target_path=target,
     )
@@ -1741,6 +1790,7 @@ async def _handle_scan_container(args: dict[str, Any]) -> list[types.TextContent
         timer=timer,
         fmt=args.get("format", "markdown"),
         fail_on=args.get("fail_on"),
+        group_by_rule=bool(args.get("summary", False)),
     )
 
 
@@ -1789,6 +1839,7 @@ async def _handle_scan_all(args: dict[str, Any]) -> list[types.TextContent]:
         fmt=fmt,
         fail_on=args.get("fail_on"),
         target_path=target,
+        group_by_rule=bool(args.get("summary", False)),
     )
 
 

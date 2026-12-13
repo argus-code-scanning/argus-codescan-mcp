@@ -60,3 +60,26 @@ describe("scan --fail-on", () => {
     expect(code).toBe(2);
   });
 });
+
+describe("scan --group-by (#385)", () => {
+  it("passes --group-by rule through to the report", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const code = await runScanCli(["sast", ".", "--format", "json", "--no-csv", "--group-by", "rule", "--fail-on", "high"]);
+    const out = JSON.parse(String(log.mock.calls[0][0]));
+    log.mockRestore();
+    err.mockRestore();
+    expect(out.ruleGroups).toEqual([
+      expect.objectContaining({ ruleId: "sql-concat-js", severity: "high", count: 1, files: ["app.js"] }),
+    ]);
+    expect(code).toBe(1);
+  });
+
+  it("exits 2 on an unknown --group-by value", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const code = await runScanCli(["sast", ".", "--group-by", "file"]);
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("Invalid --group-by value: file"));
+    err.mockRestore();
+    expect(code).toBe(2);
+  });
+});

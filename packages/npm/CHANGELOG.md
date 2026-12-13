@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- **`scan … --group-by rule`.** One row per rule instead of one per finding: severity,
+  rule, count, the three files with the most findings (`+N more` for the rest) and the
+  fix. Rules sort by severity, then count. Works with `--format table` and `json`
+  (JSON adds a `ruleGroups` list and keeps `results`). `--fail-on` is unchanged (#385).
+
 ### Changed
 
 - **`scan sca` audits every npm project in a monorepo.** Every `package.json` with a
