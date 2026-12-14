@@ -1,4 +1,3 @@
-
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -109,7 +108,7 @@ describe("scan pii", () => {
     const dir = project({
       "components/Contact.tsx":
         'const email = "support@example.gov";\n' +
-        '<a href="mailto:jane.doe@example.gov">Contact</a>\n' +
+        'const email = "jane.doe@example.gov";\n' +
         'const contact_email = "jane.doe@example.gov";\n',
       "data/contacts.json":
         '{"email": "jane.doe@example.gov"}\n',

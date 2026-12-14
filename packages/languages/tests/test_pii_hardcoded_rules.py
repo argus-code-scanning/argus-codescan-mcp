@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from argus_languages.rules_loader import RULE_FILES, load_rules_from_files
-
+# only argus scan pii loads it
 RULES = {r.id: r for r in load_rules_from_files(("pii-hardcoded.yaml",))}
 
 
