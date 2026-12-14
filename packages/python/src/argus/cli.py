@@ -94,6 +94,14 @@ def build_parser() -> argparse.ArgumentParser:
             help="Output format (default: markdown)",
         )
         p.add_argument(
+            "--group-by",
+            choices=["rule"],
+            help=(
+                "Summarize findings per rule: severity, count, top files and fix "
+                "(table, markdown and json; json adds a rule_groups list)"
+            ),
+        )
+        p.add_argument(
             "--timeout",
             "-t",
             type=int,
@@ -688,6 +696,7 @@ def _emit(
     data_policy: DataPolicy | None = None,
     redact_flag: bool | None = None,
     vibe_root: str | None = None,
+    group_by: str | None = None,
 ) -> int:
     """Render the report and return the exit code."""
     from argus.formatters.junit import aggregated_report_to_junit
@@ -720,9 +729,25 @@ def _emit(
         vibe = vibe_summary(filtered, vibe_root, redact_pii=redact)
         filtered["vibe"] = vibe
 
+    groups = None
+    if group_by == "rule" and vibe is None:
+        from argus.rule_groups import group_findings_by_rule
+
+        if fmt in {"sarif", "junit"}:
+            print(f"Note: --group-by is ignored for {fmt} output.", file=sys.stderr)
+        else:
+            groups = group_findings_by_rule(filtered)
+
     if vibe is not None and fmt in {"markdown", "table"}:
         text = format_vibe_markdown(vibe, str(filtered.get("target", "")))
         fmt = "markdown"
+    elif groups is not None and fmt == "json":
+        text = json.dumps({**filtered, "rule_groups": groups}, indent=2)
+    elif groups is not None:
+        from argus.rule_groups import format_rule_groups_markdown, format_rule_groups_table
+
+        render = format_rule_groups_table if fmt == "table" else format_rule_groups_markdown
+        text = render(groups, str(filtered.get("target", "")))
     elif fmt == "json":
         text = json.dumps(filtered, indent=2)
     elif fmt == "sarif":
@@ -745,10 +770,12 @@ def _emit(
     if output_file:
         Path(output_file).write_text(text, encoding="utf-8")
         print(f"Report written to: {output_file}", file=sys.stderr)
-        if fmt == "table":
+        if fmt == "table" and groups is not None:
+            print(text)  # still show table on stdout
+        elif fmt == "table":
             _print_table(filtered)  # still show table on stdout
     else:
-        if fmt == "table":
+        if fmt == "table" and groups is None:
             _print_table(filtered)
         else:
             print(text)
@@ -1072,6 +1099,7 @@ async def _run_scan(args: argparse.Namespace) -> int:
         data_policy=policy.data_policy,
         redact_flag=getattr(args, "redact_pii", None),
         vibe_root=args.target if scan_type == "vibe" else None,
+        group_by=getattr(args, "group_by", None),
     )
 
 

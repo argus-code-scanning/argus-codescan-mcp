@@ -203,6 +203,7 @@ argus-scan scan sast /myapp -f json      # raw JSON
 argus-scan scan sast /myapp -f sarif -o argus.sarif      # GitHub Code Scanning
 argus-scan scan sast /myapp -f junit -o argus-junit.xml  # JUnit XML for Jenkins, Azure, CircleCI
 argus-scan scan sast /myapp -o report.md # save to file
+argus-scan scan all /myapp --group-by rule   # one row per rule: severity, count, top files, fix
 ```
 
 **Only show high+ findings and fail CI if any exist:**

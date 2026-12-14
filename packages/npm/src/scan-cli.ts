@@ -40,6 +40,7 @@ OPTIONS:
   --output, -o FILE           CSV file path (default: argus-<type>-<timestamp>.csv in cwd)
   --no-csv                    Skip writing CSV file
   --fail-on critical|high|medium|low|never   (moderate = medium)
+  --group-by rule             One row per rule: severity, count, top files, fix (table and json)
   --fail-on-low-confidence    Let low-confidence rule matches trigger --fail-on too
   --policy <file>             .argus.yml to use (default: found by walking up from the target)
   --no-network                No network: skip the OSV lookup and the Opengrep download (also ARGUS_NO_NETWORK=1)
@@ -64,6 +65,7 @@ function parseScanArgs(args: string[]): {
   writeCsv: boolean;
   includeLowConfidence: boolean;
   policyPath?: string;
+  groupBy?: "rule";
 } {
   let format: "json" | "table" | "csv" | "junit" = "table";
   let failOn: Severity | "never" = "never";
@@ -71,6 +73,7 @@ function parseScanArgs(args: string[]): {
   let writeCsv = true;
   let includeLowConfidence = false;
   let policyPath: string | undefined;
+  let groupBy: "rule" | undefined;
   const positional: string[] = [];
 
   for (let i = 0; i < args.length; i++) {
@@ -87,6 +90,10 @@ function parseScanArgs(args: string[]): {
       process.env.ARGUS_NO_NETWORK = "1";
     } else if (arg === "--fail-on-low-confidence") {
       includeLowConfidence = true;
+    } else if (arg === "--group-by" && args[i + 1]) {
+      const value = args[++i];
+      if (value !== "rule") throw new Error(`Invalid --group-by value: ${value} (expected: rule)`);
+      groupBy = value;
     } else if (arg === "--fail-on" && args[i + 1]) {
       failOn = parseFailOn(args[++i]);
     } else if (!arg.startsWith("-")) {
@@ -102,6 +109,7 @@ function parseScanArgs(args: string[]): {
     writeCsv,
     includeLowConfidence,
     policyPath,
+    groupBy,
   };
 }
 
@@ -123,8 +131,8 @@ export async function runScanCli(args: string[]): Promise<number> {
     console.error(err instanceof Error ? err.message : String(err));
     return 2;
   }
-  const { format, failOn, target, csvPath, writeCsv, includeLowConfidence, policyPath } = parsed;
-  const reportOpts = { csvPath, writeCsv, includeLowConfidence, policyPath };
+  const { format, failOn, target, csvPath, writeCsv, includeLowConfidence, policyPath, groupBy } = parsed;
+  const reportOpts = { csvPath, writeCsv, includeLowConfidence, policyPath, groupBy };
   const code = await runScanType(scanType, target, format, failOn, reportOpts);
   if (SCAN_TYPES.has(scanType)) maybeShowFeedbackHint(format);
   return code;

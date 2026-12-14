@@ -110,6 +110,79 @@ export function formatTable(report: ScanReport): string {
 
 const SEVERITY_ORDER: Severity[] = ["critical", "high", "moderate", "low", "info"];
 
+export interface RuleGroup {
+  severity: Severity;
+  ruleId: string;
+  title: string;
+  count: number;
+  files: string[];
+  moreFiles: number;
+  fix: string;
+}
+
+const TOP_FILES = 3;
+
+/** `--group-by rule` (#385): one entry per rule, most severe first, then most findings. */
+export function groupFindingsByRule(report: ScanReport): RuleGroup[] {
+  const groups = new Map<string, RuleGroup>();
+  const files = new Map<string, Map<string, number>>();
+  for (const result of report.results) {
+    for (const f of result.findings) {
+      // Findings without a rule id (npm audit, some secret scanners) group by tool and title.
+      const key = f.ruleId || `${f.tool || result.tool}: ${f.title}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = { severity: f.severity, ruleId: key, title: f.title, count: 0, files: [], moreFiles: 0, fix: "" };
+        groups.set(key, group);
+      }
+      group.count++;
+      if (SEVERITY_ORDER.indexOf(f.severity) < SEVERITY_ORDER.indexOf(group.severity)) group.severity = f.severity;
+      if (!group.fix && f.fix) group.fix = f.fix.split("\n")[0].trim();
+      const location = f.file || f.package;
+      if (location) {
+        const counts = files.get(key) ?? new Map<string, number>();
+        counts.set(location, (counts.get(location) ?? 0) + 1);
+        files.set(key, counts);
+      }
+    }
+  }
+  for (const [key, group] of groups) {
+    const ranked = [...(files.get(key) ?? new Map<string, number>())].sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+    );
+    group.files = ranked.slice(0, TOP_FILES).map(([name]) => name);
+    group.moreFiles = Math.max(ranked.length - TOP_FILES, 0);
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) ||
+      b.count - a.count ||
+      a.ruleId.localeCompare(b.ruleId),
+  );
+}
+
+export function formatRuleGroups(report: ScanReport, groups: RuleGroup[]): string {
+  const lines: string[] = [];
+  lines.push(`Argus ${report.scanType.toUpperCase()} scan — ${report.target}`);
+  lines.push(`Total findings: ${report.summary.total} from ${groups.length} rule(s)`);
+  lines.push("");
+  if (groups.length === 0) {
+    lines.push("No security findings.");
+    return lines.join("\n");
+  }
+  const ruleWidth = Math.min(Math.max(...groups.map((g) => g.ruleId.length), 4), 40);
+  const filesCell = (g: RuleGroup) => g.files.join(", ") + (g.moreFiles ? ` +${g.moreFiles} more` : "");
+  const filesWidth = Math.max(...groups.map((g) => filesCell(g).length), "TOP FILES".length);
+  lines.push(`SEVERITY  ${"RULE".padEnd(ruleWidth)}  COUNT  ${"TOP FILES".padEnd(filesWidth)}  FIX`);
+  for (const g of groups) {
+    const rule = g.ruleId.length > ruleWidth ? `${g.ruleId.slice(0, ruleWidth - 1)}…` : g.ruleId;
+    lines.push(
+      `${g.severity.toUpperCase().padEnd(8)}  ${rule.padEnd(ruleWidth)}  ${String(g.count).padStart(5)}  ${filesCell(g).padEnd(filesWidth)}  ${g.fix}`.trimEnd(),
+    );
+  }
+  return lines.join("\n");
+}
+
 /** Findings at or above failOn; low-confidence ones only when includeLowConfidence. */
 export function countFailing(
   report: ScanReport,
@@ -335,6 +408,8 @@ export function printScanReport(
     policyPath?: string;
     /** `scan vibe`: score, verdict and fix prompts instead of the findings table. */
     vibe?: boolean;
+    /** One row per rule instead of one per finding (table and JSON). */
+    groupBy?: "rule";
   } = {},
 ): number {
   applyPolicy(report, loadPolicy(report.target, options.policyPath));
@@ -351,6 +426,10 @@ export function printScanReport(
   if (options.vibe && format !== "csv" && format !== "junit") {
     const summary = vibeSummary(report.results, report.target);
     console.log(format === "json" ? JSON.stringify({ ...report, vibe: summary }, null, 2) : formatVibeReport(summary, report.target));
+  } else if (options.groupBy === "rule" && format === "json") {
+    console.log(JSON.stringify({ ...report, ruleGroups: groupFindingsByRule(report) }, null, 2));
+  } else if (options.groupBy === "rule" && format === "table") {
+    console.log(formatRuleGroups(report, groupFindingsByRule(report)));
   } else if (format === "json") {
     console.log(JSON.stringify(report, null, 2));
   } else if (format === "csv") {

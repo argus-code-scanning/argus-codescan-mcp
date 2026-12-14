@@ -244,6 +244,7 @@ Run a full security audit. Parallelises SAST + SCA + Secrets + IaC + ML + malwar
 | `container_image` | `string` | ❌ | — | Image for container scan |
 | `timeout` | `integer` | ❌ | `300` | Per-tool timeout |
 | `format` | `string` | ❌ | `"markdown"` | `"markdown"` or `"json"` |
+| `summary` | `boolean` | ❌ | `false` | One row per rule (severity, count, top files, fix) instead of every finding. JSON adds `rule_groups` and keeps the findings. Every `scan_*` tool except `scan_vibe` takes it |
 
 ---
 
@@ -545,6 +546,8 @@ argus compare baseline.json current.json --fail-on-new
 SARIF export: `argus scan code . --format sarif -o argus.sarif`
 
 JUnit export: `argus scan all . --format junit -o argus-junit.xml --fail-on high`. Each finding is a test case; findings at or above `--fail-on` are failures (the rule title is the message and its fix guidance the body), and the rest are skipped. Files are written as UTF-8, and personal data is redacted as in SARIF (`--no-redact-pii` to keep it).
+
+Grouped by rule: `argus scan all . --group-by rule` prints one row per rule (highest severity, count, top three files with "+N more", and the fix), sorted by severity and then count, for `table`, `markdown` and `json`. JSON keeps the full report, `findings` included, and adds a `rule_groups` list next to it. `--fail-on` and the exit code are the same as without grouping. argus-codescan has the same option for `table` and `json` (the JSON key is `ruleGroups`). In MCP, pass `summary: true` to a scan tool.
 
 ### Changed-file scans (pull requests)
 
