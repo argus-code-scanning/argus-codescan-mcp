@@ -76,7 +76,7 @@ _DOWNGRADE = {
 
 def _is_ui_file(file: str) -> bool:
     path = Path(file.replace("\\", "/"))
-    return path.suffix.lower() in _FRONTEND_SUFFIXES or any(
+    return path.suffix.lower() in _FRONTEND_SUFFIXES and any(
         part.lower() in {"components", "app", "pages"} for part in path.parts
     )
 

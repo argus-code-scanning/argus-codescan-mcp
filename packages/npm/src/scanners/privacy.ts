@@ -23,7 +23,7 @@ function isUiFile(file: string): boolean {
   const parts = normalized.split("/");
   const name = parts[parts.length - 1];
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
-  return UI_EXT.has(ext) || parts.some((part) => ["components", "app", "pages"].includes(part));
+  return UI_EXT.has(ext) && parts.some((part) => ["components", "app", "pages"].includes(part));
 }
 /** In tests and docs, sample people are the norm: only government ID numbers are reported. */
 const REPORT_IN_TESTS = new Set(["pii-hardcoded-ssn", "pii-hardcoded-uk-nino"]);
@@ -291,8 +291,7 @@ export async function runPrivacyScan(target: string): Promise<ScanResult> {
       }
     }
   }
-
-   const trackers = result.findings.filter((f) => f.ruleId === "privacy-third-party-tracker");
+  const trackers = result.findings.filter((f) => f.ruleId === "privacy-third-party-tracker");
   for (const f of result.findings) {
     f.description = `${f.description ?? ""} ${DISCLAIMER}`.trim();
     if (f.ruleId === "privacy-third-party-tracker" && consent) {

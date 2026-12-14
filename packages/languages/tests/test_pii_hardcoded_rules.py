@@ -5,10 +5,8 @@ from __future__ import annotations
 import pytest
 
 from argus_languages.rules_loader import RULE_FILES, load_rules_from_files
-# only argus scan pii loads it
+
 RULES = {r.id: r for r in load_rules_from_files(("pii-hardcoded.yaml",))}
-
-
 def hits(line: str) -> set[str]:
     return {rid for rid, rule in RULES.items() if rule.pattern.search(line)}
 
@@ -23,7 +21,7 @@ def test_pack_loads_with_guidance_and_is_opt_in() -> None:
         "pii-hardcoded-address",
     }
     assert all(r.fix_guidance for r in RULES.values())
-    assert "pii-hardcoded.yaml" not in RULE_FILES
+    assert "pii-hardcoded.yaml" not in RULE_FILES  # only argus scan pii loads it
 
 
 @pytest.mark.parametrize(
@@ -74,7 +72,7 @@ def test_role_mailboxes_are_ignored(line: str) -> None:
         'ssn = "900-12-3456"',
         'date = "2026-11-24"',
         "nino = 'GB 12 34 56 A'",
-        "nino = 'QQ 12 34 56 C'",
+        "nino = 'QQ 12 34 56 C'",  # HMRC specimen prefix
         'first_name = "John"',
         'last_name = "Doe"',
         'first_name = form.cleaned_data["first_name"]',
