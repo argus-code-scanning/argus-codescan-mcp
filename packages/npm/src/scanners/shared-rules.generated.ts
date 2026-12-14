@@ -594,7 +594,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "multiline": false,
     "confidence": "medium",
     "classification": "pci",
-    "fixGuidance": "",
+    "fixGuidance": "Never hardcode card numbers in source (PCI-DSS 3.4). Collect PANs through user input or a payment provider's hosted fields, store only provider tokens, and mask PANs in logs. For tests, use the provider's published test card numbers.",
     "guardedBy": "",
     "inlineIgnore": true,
     "paths": ""

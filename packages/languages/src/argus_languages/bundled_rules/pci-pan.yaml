@@ -8,3 +8,4 @@
   title: Possible card number (PAN) hardcoded in source (PCI-DSS 3.4; heuristic, Luhn-checked)
   severity: high
   pattern: '(?<![\d-])(?:4\d{3}|5[1-5]\d{2}|2[2-7]\d{2}|3[47]\d{2}|6(?:011|5\d{2}))(?:[ -]?\d){9,15}(?![\d-])'
+  fix_guidance: 'Never hardcode card numbers in source (PCI-DSS 3.4). Collect PANs through user input or a payment provider''s hosted fields, store only provider tokens, and mask PANs in logs. For tests, use the provider''s published test card numbers.'
