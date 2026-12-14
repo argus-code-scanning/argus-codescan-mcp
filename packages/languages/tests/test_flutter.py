@@ -25,10 +25,36 @@ def test_finds_flutter_android_debuggable(tmp_path: Path) -> None:
     manifest = tmp_path / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
     manifest.parent.mkdir(parents=True)
     manifest.write_text(
-        '<application android:debuggable="true" android:label="app"></application>\n'
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '  <application android:debuggable="true" android:label="app"></application>\n'
+        '</manifest>\n'
     )
     result = scan_directory(tmp_path)
-    assert any(f.rule_id == "flutter-android-debuggable" for f in result.findings)
+    assert any(f.rule_id == "android-debuggable" for f in result.findings)
+
+
+def test_android_debuggable_only_matches_application_attribute(tmp_path: Path) -> None:
+    manifest = tmp_path / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '  <!-- <application android:debuggable="true"/> -->\n'
+        '  <activity android:debuggable="true"/>\n'
+        '  <application android:debuggable="false"/>\n'
+        '</manifest>\n'
+    )
+    assert not any(f.rule_id == "android-debuggable" for f in scan_directory(tmp_path).findings)
+
+
+def test_skips_debug_source_manifest(tmp_path: Path) -> None:
+    manifest = tmp_path / "android" / "app" / "src" / "debug" / "AndroidManifest.xml"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+        '<application android:debuggable="true"/></manifest>'
+    )
+    result = scan_directory(tmp_path)
+    assert not any(f.rule_id == "android-debuggable" for f in result.findings)
 
 
 def test_finds_flutter_ios_ats_disabled(tmp_path: Path) -> None:

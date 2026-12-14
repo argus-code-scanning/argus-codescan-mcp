@@ -570,6 +570,7 @@ function isSpringConfig(name: string): boolean {
 
 /** Language for a file name, or undefined when argus-native doesn't scan it. */
 function languageOf(name: string, full?: string): string | undefined {
+  if (name.toLowerCase() === "androidmanifest.xml") return "android-manifest";
   if (isSpringConfig(name)) return "spring-config";
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".")).toLowerCase() : "";
   if (!ext && full) return shebangLanguage(full);
@@ -663,6 +664,8 @@ export async function runNativeSast(
     const isDir = lstatSync(target).isDirectory();
     const rel = relative(isDir ? target : dirname(target), file);
     const posixRel = rel.split(sep).join("/");
+    const pathParts = posixRel.toLowerCase().split("/");
+    if (pathParts.some((part, i) => part === "src" && pathParts[i + 1] === "debug")) continue;
     const context = isDir && inVendoredLibrary(target, posixRel, libraryFolders) ? "generated" : pathContext(rel);
     let pending: IgnoreMarker | undefined; // from a comment-only line just above
 
@@ -676,6 +679,35 @@ export async function runNativeSast(
       }
       markers.push(parseIgnore(line) ?? pending);
       pending = undefined;
+    }
+
+    if (lang === "android-manifest") {
+      // Match only the application element, ignoring XML comments and other components.
+      const xml = content.replace(/<!--[\s\S]*?-->/g, "");
+      const application = /<application\b[^>]*>/gi;
+      for (const match of xml.matchAll(application)) {
+        if (!/(?:[\w.-]+:)?debuggable\s*=\s*(["'])true\1/i.test(match[0])) continue;
+        const lineNumber = xml.slice(0, match.index ?? 0).split("\n").length;
+        const marker = markers[lineNumber - 1];
+        let description = `Language: ${lang}`;
+        if (marker && markerCovers(marker, "android-debuggable")) {
+          if (marker.reason) {
+            (result.suppressed ??= []).push({ ruleId: "android-debuggable", file: rel, line: lineNumber, reason: marker.reason });
+            continue;
+          }
+          description += IGNORE_HINT("android-debuggable");
+        }
+        result.findings.push({
+          title: "Android application is debuggable — disable android:debuggable in production",
+          severity: context ? downgrade("high") : "high",
+          tool,
+          file: rel,
+          line: lineNumber,
+          ruleId: "android-debuggable",
+          description,
+          confidence: "high",
+        });
+      }
     }
 
     // Minified and bundled JS (app.min.js, vendor.bundle.js, 123.chunk.js) and libraries copied
