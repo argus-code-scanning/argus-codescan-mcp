@@ -92,6 +92,19 @@ def test_without_group_by_json_is_unchanged(capsys):
     assert "rule_groups" not in json.loads(capsys.readouterr().out)
 
 
+def test_group_by_rule_json_only_adds_rule_groups(capsys):
+    # Existing consumers of the JSON report must not break: the findings and every
+    # other key stay byte for byte the same, and rule_groups is added after them.
+    _emit(_report(), "json", None, "low", "never")
+    plain = capsys.readouterr().out
+    _emit(_report(), "json", None, "low", "never", group_by="rule")
+    grouped = json.loads(capsys.readouterr().out)
+
+    assert list(grouped)[-1] == "rule_groups"
+    del grouped["rule_groups"]
+    assert json.dumps(grouped, indent=2) + "\n" == plain
+
+
 @pytest.mark.asyncio
 async def test_mcp_scan_summary_groups_by_rule(tmp_path):
     from argus.cloud_upload import ScanTimer
@@ -118,7 +131,12 @@ async def test_mcp_scan_summary_groups_by_rule(tmp_path):
     out = await _finish_scan(
         report, scan_type="all", timer=ScanTimer(), fmt="json", group_by_rule=True
     )
-    assert json.loads(out[0].text)["rule_groups"][0]["count"] == 2
+    grouped = json.loads(out[0].text)
+    assert grouped["rule_groups"][0]["count"] == 2
+
+    plain = await _finish_scan(report, scan_type="all", timer=ScanTimer(), fmt="json")
+    del grouped["rule_groups"]
+    assert grouped == json.loads(plain[0].text)
 
 
 def test_scan_tools_declare_summary():

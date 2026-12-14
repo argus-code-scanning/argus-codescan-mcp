@@ -65,6 +65,17 @@ describe("--group-by rule", () => {
     expect(parsed.results[0].findings).toHaveLength(8);
   });
 
+  it("leaves the rest of the JSON report byte for byte the same", () => {
+    const plain = output(() => printScanReport(report(), "json", "never", { writeCsv: false })).out;
+    vi.restoreAllMocks();
+    const grouped = JSON.parse(
+      output(() => printScanReport(report(), "json", "never", { writeCsv: false, groupBy: "rule" })).out,
+    );
+    expect(Object.keys(grouped).at(-1)).toBe("ruleGroups");
+    delete grouped.ruleGroups;
+    expect(JSON.stringify(grouped, null, 2)).toBe(plain);
+  });
+
   it.each([
     { failOn: "critical" as const, expected: 1 },
     { failOn: "never" as const, expected: 0 },
