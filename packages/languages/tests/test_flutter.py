@@ -57,6 +57,23 @@ def test_skips_debug_source_manifest(tmp_path: Path) -> None:
     assert not any(f.rule_id == "android-debuggable" for f in result.findings)
 
 
+def test_android_debuggable_in_docs_is_downgraded_with_fix_guidance(tmp_path: Path) -> None:
+    manifest = tmp_path / "docs" / "AndroidManifest.xml"
+    manifest.parent.mkdir()
+    manifest.write_text(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '<application android:debuggable="true"/>\n</manifest>'
+    )
+    finding = next(
+        f for f in scan_directory(tmp_path).findings if f.rule_id == "android-debuggable"
+    )
+    assert finding.severity.value == "medium"
+    assert finding.context == "docs"
+    assert finding.fix_guidance == (
+        "Remove android:debuggable or set it to false in the main/release manifest."
+    )
+
+
 def test_finds_flutter_ios_ats_disabled(tmp_path: Path) -> None:
     plist = tmp_path / "ios" / "Runner" / "Info.plist"
     plist.parent.mkdir(parents=True)

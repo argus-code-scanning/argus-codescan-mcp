@@ -665,7 +665,10 @@ export async function runNativeSast(
     const rel = relative(isDir ? target : dirname(target), file);
     const posixRel = rel.split(sep).join("/");
     const pathParts = posixRel.toLowerCase().split("/");
-    if (pathParts.some((part, i) => part === "src" && pathParts[i + 1] === "debug")) continue;
+    if (
+      basename(file).toLowerCase() === "androidmanifest.xml" &&
+      pathParts.some((part, i) => part === "src" && pathParts[i + 1] === "debug")
+    ) continue;
     const context = isDir && inVendoredLibrary(target, posixRel, libraryFolders) ? "generated" : pathContext(rel);
     let pending: IgnoreMarker | undefined; // from a comment-only line just above
 
@@ -683,7 +686,7 @@ export async function runNativeSast(
 
     if (lang === "android-manifest") {
       // Match only the application element, ignoring XML comments and other components.
-      const xml = content.replace(/<!--[\s\S]*?-->/g, "");
+      const xml = content.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ""));
       const application = /<application\b[^>]*>/gi;
       for (const match of xml.matchAll(application)) {
         if (!/(?:[\w.-]+:)?debuggable\s*=\s*(["'])true\1/i.test(match[0])) continue;
@@ -697,7 +700,7 @@ export async function runNativeSast(
           }
           description += IGNORE_HINT("android-debuggable");
         }
-        result.findings.push({
+        const finding: Finding = {
           title: "Android application is debuggable — disable android:debuggable in production",
           severity: context ? downgrade("high") : "high",
           tool,
@@ -706,7 +709,10 @@ export async function runNativeSast(
           ruleId: "android-debuggable",
           description,
           confidence: "high",
-        });
+          fix: "Remove android:debuggable or set it to false in the main/release manifest.",
+        };
+        if (context) finding.context = context;
+        result.findings.push(finding);
       }
     }
 

@@ -24,7 +24,22 @@ describe("Android manifest debuggable check", () => {
     await mkdir(join(root, "android", "app", "src", "debug"), { recursive: true });
     await writeFile(main, '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><!-- <application android:debuggable="true"/> --><activity android:debuggable="true"/><application android:debuggable="false"/></manifest>');
     await writeFile(debug, '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:debuggable="true"/></manifest>');
+    const debugGo = join(root, "src", "debug", "run.go");
+    await mkdir(join(root, "src", "debug"), { recursive: true });
+    await writeFile(debugGo, 'package main\nfunc main() { eval("still scanned") }\n');
     const result = await runNativeSast(root);
     expect(result.findings.map((finding) => finding.ruleId)).not.toContain("android-debuggable");
+    expect(result.findings.map((finding) => finding.ruleId)).toContain("injection-eval");
+  });
+
+  it("preserves line numbers and uses the same fix/severity in docs", async () => {
+    const file = join(root, "docs", "AndroidManifest.xml");
+    await mkdir(join(root, "docs"), { recursive: true });
+    await writeFile(file, '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n<!-- multi-line\ncomment -->\n<application android:debuggable="true"/>\n</manifest>\n');
+    const result = await runNativeSast(root);
+    const finding = result.findings.find((item) => item.ruleId === "android-debuggable");
+    expect(finding?.line).toBe(4);
+    expect(finding?.severity).toBe("moderate");
+    expect(finding?.fix).toBe("Remove android:debuggable or set it to false in the main/release manifest.");
   });
 });

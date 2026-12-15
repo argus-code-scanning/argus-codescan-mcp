@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from bisect import bisect_right
 import ast
 import re
 import warnings
+from bisect import bisect_right
 from pathlib import Path
 from xml.parsers import expat
 
@@ -253,20 +253,38 @@ def _scan_content(
             if marker is not None and marker.covers("android-debuggable"):
                 if marker.reason:
                     if suppressed is not None:
-                        suppressed.append({"rule_id": "android-debuggable", "file": relative, "line": line_number, "reason": marker.reason})
+                        suppressed.append(
+                            {
+                                "rule_id": "android-debuggable",
+                                "file": relative,
+                                "line": line_number,
+                                "reason": marker.reason,
+                            }
+                        )
                     return
                 description += _IGNORE_HINT.format(rule="android-debuggable")
+            severity = Severity.HIGH
+            finding_context = ""
+            if context:
+                severity = downgrade(severity)
+                finding_context = context
             findings.append(
                 Finding(
-                    title="Android application is debuggable — disable android:debuggable in production",
-                    severity=Severity.HIGH,
+                    title=(
+                        "Android application is debuggable — disable android:debuggable "
+                        "in production"
+                    ),
+                    severity=severity,
                     tool=TOOL_NAME,
                     file=relative,
                     line=line_number,
                     rule_id="android-debuggable",
                     description=description,
                     language=language,
-                    fix_guidance="Remove android:debuggable or set it to false in the main/release manifest.",
+                    fix_guidance=(
+                        "Remove android:debuggable or set it to false in the main/release manifest."
+                    ),
+                    context=finding_context,
                 )
             )
         parser.StartElementHandler = on_start
