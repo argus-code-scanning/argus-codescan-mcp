@@ -1,0 +1,88 @@
+name: macOS CI
+
+# The macOS tests, kept out of the pull request and push checks: GitHub often cancels
+# queued macOS jobs without ever starting them, and a cancelled job there blocked
+# publishing (v0.16.2) and then most pull requests. Here a shortage only delays this run.
+# Runs weekly on main, and on demand from the Actions tab (pick a branch to test a PR).
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-languages:
+    name: Test argus-languages (Python 3.12, macOS)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: packages/languages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install package and pytest
+        run: |
+          pip install -e .
+          pip install pytest
+
+      - name: Run tests
+        run: pytest -v
+
+  test-python:
+    name: Test argus-scan (Python 3.12, macOS)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: packages/python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install package and dev dependencies
+        run: |
+          pip install -e ../languages
+          pip install -e ".[dev]"
+
+      - name: Run tests
+        run: pytest -v
+
+  test-npm:
+    name: Build & test npm (Node ${{ matrix.node-version }}, macOS)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['22', '24']
+    defaults:
+      run:
+        working-directory: packages/npm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: packages/npm/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript
+        run: npm run build
+
+      - name: Run tests
+        run: npm test
