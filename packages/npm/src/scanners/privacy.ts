@@ -16,6 +16,15 @@ const LOCKFILES = new Set(["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "
 const DATA_EXT = new Set([".json", ".yaml", ".yml", ".csv", ".tsv", ".sql", ".xml", ".properties", ".ini", ".toml"]);
 const MAX_FILE = 2 * 1024 * 1024;
 const PAN_RULE = "pci-pan-in-source";
+const UI_EXT = new Set([".html", ".htm", ".css", ".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte"]);
+
+function isUiFile(file: string): boolean {
+  const normalized = file.replace(/\\/g, "/").toLowerCase();
+  const parts = normalized.split("/");
+  const name = parts[parts.length - 1];
+  const ext = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
+  return UI_EXT.has(ext) && parts.some((part) => ["components", "app", "pages"].includes(part));
+}
 /** In tests and docs, sample people are the norm: only government ID numbers are reported. */
 const REPORT_IN_TESTS = new Set(["pii-hardcoded-ssn", "pii-hardcoded-uk-nino"]);
 const KNOWN_TEST_PANS = new Set([
@@ -130,6 +139,12 @@ export async function runPiiScan(target: string): Promise<ScanResult> {
   const result = await runNativeSast(target, { rules, tool: "argus-pii" });
   result.errors = result.errors.filter((e) => e !== "No source files found to scan");
   for (const f of result.findings) if (f.file) f.file = f.file.split(sep).join("/");
+  for (const f of result.findings) {
+    if (f.ruleId === "pii-hardcoded-email" && isUiFile(f.file ?? "")) {
+      f.severity = "low";
+      f.confidence = "low";
+    }
+  }
   const root = lstatSync(target).isDirectory() ? target : dirname(target);
   const panRule = rules.find((r) => r.id === PAN_RULE);
   const cache = new Map<string, string[]>();
@@ -276,7 +291,6 @@ export async function runPrivacyScan(target: string): Promise<ScanResult> {
       }
     }
   }
-
   const trackers = result.findings.filter((f) => f.ruleId === "privacy-third-party-tracker");
   for (const f of result.findings) {
     f.description = `${f.description ?? ""} ${DISCLAIMER}`.trim();

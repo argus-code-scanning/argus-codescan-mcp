@@ -7,8 +7,6 @@ import pytest
 from argus_languages.rules_loader import RULE_FILES, load_rules_from_files
 
 RULES = {r.id: r for r in load_rules_from_files(("pii-hardcoded.yaml",))}
-
-
 def hits(line: str) -> set[str]:
     return {rid for rid, rule in RULES.items() if rule.pattern.search(line)}
 
@@ -23,7 +21,7 @@ def test_pack_loads_with_guidance_and_is_opt_in() -> None:
         "pii-hardcoded-address",
     }
     assert all(r.fix_guidance for r in RULES.values())
-    assert "pii-hardcoded.yaml" not in RULE_FILES  # only `argus scan pii` loads it
+    assert "pii-hardcoded.yaml" not in RULE_FILES  # only argus scan pii loads it
 
 
 @pytest.mark.parametrize(
@@ -50,10 +48,21 @@ def test_real_looking_values_are_flagged(line: str, rule: str) -> None:
 @pytest.mark.parametrize(
     "line",
     [
-        'email = "jane.doe@example.com"',
-        'email = "dev@api.test"',
         'email = "support@acme.com"',
         'email = "noreply@company.io"',
+        'email = "info@example.gov"',
+        '<a href="mailto:support@acme.com">Support</a>',
+    ],
+)
+def test_role_mailboxes_are_ignored(line: str) -> None:
+    assert "pii-hardcoded-email" not in hits(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'email = "jane.doe@example.com"',
+        'email = "dev@api.test"',
         "email = get_email(user)",
         'phone = "+1 202-555-0123"',
         'phone = "1234"',

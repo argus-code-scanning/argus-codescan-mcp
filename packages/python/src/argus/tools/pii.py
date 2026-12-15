@@ -33,6 +33,9 @@ PII_RULE_FILES = ("pii.yaml", "pii-hardcoded.yaml", "pci-pan.yaml")
 _DATA_SUFFIXES = frozenset(
     {".json", ".yaml", ".yml", ".csv", ".tsv", ".sql", ".xml", ".properties", ".ini", ".toml"}
 )
+_FRONTEND_SUFFIXES = frozenset(
+    {".html", ".htm", ".css", ".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte"}
+)
 _SKIP_DIRS = frozenset(
     {
         ".git",
@@ -69,6 +72,13 @@ _DOWNGRADE = {
     Severity.MEDIUM: Severity.LOW,
     Severity.LOW: Severity.INFO,
 }
+
+
+def _is_ui_file(file: str) -> bool:
+    path = Path(file.replace("\\", "/"))
+    return path.suffix.lower() in _FRONTEND_SUFFIXES and any(
+        part.lower() in {"components", "app", "pages"} for part in path.parts
+    )
 
 
 def _is_data_file(path: Path) -> bool:
@@ -170,14 +180,19 @@ async def run_pii_scan(target: str) -> ScanResult:
         if _skip_in_context(item.rule_id, context):
             skipped += 1
             continue
+        severity = _SEV_MAP.get(item.severity, Severity.INFO)
+        confidence = getattr(item, "confidence", "")
+        if item.rule_id == "pii-hardcoded-email" and _is_ui_file(item.file):
+            severity = Severity.LOW
+            confidence = "low"
         result.findings.append(
             _finding(
                 item.rule_id,
                 item.title,
-                _SEV_MAP.get(item.severity, Severity.INFO),
+                severity,
                 item.file,
                 item.line,
-                confidence=getattr(item, "confidence", ""),
+                confidence=confidence,
                 context=context,
                 fix=getattr(item, "fix_guidance", "") or "",
                 description=item.description or "",
