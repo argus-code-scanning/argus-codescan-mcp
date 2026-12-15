@@ -3,6 +3,7 @@
   severity: high
   pattern: 'http://[^\s"'']+'
   languages: [dart]
+  fix_guidance: 'Use https:// for all endpoints. If cleartext is needed for local development, restrict it to debug builds or make the scheme configurable, for example baseUrl = kDebugMode ? "http://10.0.2.2:8080" : "https://api.example.com".'
 
 - id: dart-hardcoded-secret
   title: Hardcoded API key or secret in Dart source
@@ -10,6 +11,7 @@
   pattern: '(apiKey|api_key|secretKey|secret_key|accessToken|password)\s*=\s*[''"][^''"]{8,}[''"]'
   flags: [i]
   languages: [dart]
+  fix_guidance: 'Move secrets out of source into environment variables or a secrets manager, for example final apiKey = const String.fromEnvironment("API_KEY"); never commit real keys and rotate any that were.'
 
 - id: dart-weak-hash
   title: Weak hashing (MD5/SHA-1) in Dart crypto
@@ -17,12 +19,14 @@
   pattern: '(Digest\s*\(\s*[''"]SHA-1|Digest\s*\(\s*[''"]MD5|MD5Digest|SHA1Digest|md5\.convert|sha1\.convert)'
   flags: [i]
   languages: [dart]
+  fix_guidance: 'Use SHA-256 or stronger for integrity checks. With package:crypto, Digest bytes = await sha256.bind(utf8.encoder.bind(input)).first; MD5 and SHA-1 are only acceptable for non-security checksums.'
 
 - id: dart-bad-cert-callback
   title: TLS certificate validation disabled (badCertificateCallback)
   severity: high
   pattern: 'badCertificateCallback\s*=>|badCertificateCallback\s*\('
   languages: [dart]
+  fix_guidance: 'Do not disable certificate validation. Remove badCertificateCallback entirely; if certificate pinning is required, verify the chain and hostname yourself and accept only the expected certificate.'
 
 - id: dart-insecure-storage
   title: Sensitive data in SharedPreferences — prefer flutter_secure_storage
@@ -30,12 +34,14 @@
   pattern: '(SharedPreferences.*\.(setString|setBool).*(password|token|secret|pin|apiKey))'
   flags: [i]
   languages: [dart]
+  fix_guidance: 'Store secrets with flutter_secure_storage (Keychain/Keystore backed) instead of SharedPreferences, for example await const FlutterSecureStorage().write(key: "token", value: token).'
 
 - id: dart-webview-js
   title: WebView JavaScript enabled — XSS risk if loading untrusted content
   severity: moderate
   pattern: 'javascriptMode:\s*JavascriptMode\.unrestricted'
   languages: [dart]
+  fix_guidance: 'Disable JavaScript unless the WebView loads trusted content: set javascriptMode: JavascriptMode.disabled, or enable unrestricted mode only behind a check on the loaded origin.'
 
 - id: dart-print-sensitive
   title: Possible sensitive data logged via print/debugPrint
@@ -43,15 +49,18 @@
   pattern: '(print|debugPrint)\s*\([^)]*(password|token|secret|apiKey|credential)'
   flags: [i]
   languages: [dart]
+  fix_guidance: 'Remove credentials from logs. Log identifiers or masked values instead, for example print("login failed for user ${user.id}"); never print passwords, tokens, or API keys.'
 
 - id: dart-sql-concat
   title: Possible SQL injection — string concatenation in query
   severity: high
   pattern: '(rawQuery|execute)\s*\(\s*[''"][^''"]*[''"]\s*\+'
   languages: [dart]
+  fix_guidance: 'Use parameterized queries instead of concatenating values, for example db.rawQuery("SELECT * FROM users WHERE id = ?", [id]) or sqflite whereArgs.'
 
 - id: dart-eval
   title: Dynamic evaluation — code injection risk
   severity: high
   pattern: '(Isolate\.spawnUri|Function\.apply\s*\([^)]*user|dart:mirrors)'
   languages: [dart]
+  fix_guidance: 'Avoid dynamic evaluation of user-influenced input. Replace Isolate.spawnUri, Function.apply, or dart:mirrors with static code paths or a vetted plugin API.'
