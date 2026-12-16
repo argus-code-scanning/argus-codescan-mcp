@@ -29,6 +29,7 @@ const SKIP_DIRS = new Set([
 ]);
 
 const EXT_LANG: Record<string, string> = {
+  ".plist": "plist",
   ".js": "javascript", ".jsx": "javascript", ".ts": "typescript", ".tsx": "typescript",
   ".py": "python", ".java": "java", ".php": "php", ".go": "go", ".rb": "ruby", ".rs": "rust",
   ".cs": "csharp", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift",
@@ -602,14 +603,15 @@ function languageOf(name: string, full?: string): string | undefined {
 
 // Config files and templates only get rules written for them; generic code rules would misfire
 // on KEY=value or on HTML.
-const CONFIG_LANGUAGES = new Set(["spring-config", "html", "vue", "sql", "iis-config", "tomcat-config", "caddy-config"]);
+const CONFIG_LANGUAGES = new Set(["spring-config", "html", "vue", "sql", "iis-config", "tomcat-config", "caddy-config", "plist"]);
 // Tomcat ships its example users inside multi-line <!-- --> blocks: those lines aren't config.
-const XML_CONFIG_LANGUAGES = new Set(["iis-config", "tomcat-config"]);
+const XML_CONFIG_LANGUAGES = new Set(["iis-config", "tomcat-config", "plist"]);
 
 // Same default set as argus-scan: its cookie and PII-in-logs packs run in every code scan.
 // The Java, Rust, Go and TLS packs are generated from argus-languages. Where npm still has an
 // older copy of a rule with the same id (java-xxe, spring-csrf-disabled…), the shared version wins.
 const SHARED_DEFAULT_RULES = sharedRules(
+  "ios-plist",
   "cookies", "pii", "prototype-pollution", "header-injection", "vibe", "java", "rust", "go",
   "migrations", "tls", "open-redirect", "zip-slip", "ios-swift", "web-server",
 );
@@ -687,7 +689,7 @@ export async function runNativeSast(
     }
     const lines = content.split("\n");
     const uncommented = XML_CONFIG_LANGUAGES.has(lang)
-      ? content.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ""))
+      ? content.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, lang === "plist" ? " " : ""))
       : content;
     const scanSource = uncommented.split("\n").map((line) => (isComment(line, lang) ? "" : line)).join("\n");
     const isDir = lstatSync(target).isDirectory();

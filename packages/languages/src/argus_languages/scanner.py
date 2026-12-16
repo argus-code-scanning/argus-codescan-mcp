@@ -121,6 +121,7 @@ CONFIG_LANGUAGES = frozenset(
         "iis-config",
         "tomcat-config",
         "caddy-config",
+        "plist",
     }
 )
 
@@ -201,6 +202,10 @@ def _scan_content(
                 "" if _skip_line(line, language) or n in skip_docs else line
                 for n, line in enumerate(scan_lines, start=1)
             )
+            if relative.lower().endswith(".plist"):
+                source = re.sub(
+                    r"<!--[\s\S]*?-->", lambda m: re.sub(r"[^\n]", " ", m[0]), content
+                )
             line_starts = [0]
             line_starts.extend(
                 index + 1 for index, character in enumerate(source) if character == "\n"

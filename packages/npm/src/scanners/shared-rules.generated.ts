@@ -2417,5 +2417,41 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "guardedBy": "",
     "inlineIgnore": true,
     "paths": ""
+  },
+  {
+    "id": "ios-ats-disabled",
+    "pack": "ios-plist",
+    "title": "iOS App Transport Security allows insecure loads",
+    "severity": "moderate",
+    "source": "<key>NSAllowsArbitraryLoads</key>\\s*<true\\s*/>|<key>\\s*(?!localhost\\.?\\s*</key>|127\\.0\\.0\\.1\\s*</key>|\\[?::1\\]?\\s*</key>)[A-Za-z0-9.-]+\\s*</key>\\s*<dict>(?:(?!</?dict\\b|<key>NSExceptionAllowsInsecureHTTPLoads</key>)[\\s\\S])*<key>NSExceptionAllowsInsecureHTTPLoads</key>\\s*<true\\s*/>",
+    "flags": "",
+    "languages": [
+      "plist"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Use HTTPS and remove NSAllowsArbitraryLoads. If HTTP is unavoidable, scope it to one host, e.g. NSExceptionDomains > example.com > NSExceptionAllowsInsecureHTTPLoads = true.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": "\\.[pP][lL][iI][sS][tT]$"
+  },
+  {
+    "id": "ios-secret-in-plist",
+    "pack": "ios-plist",
+    "title": "Credential embedded in an iOS property list",
+    "severity": "high",
+    "source": "<key>[^<]*(?:secret|password|token|api[_-]?key|access[_-]?key)[^<]*</key>\\s*<string>\\s*(?!YOUR_)(?=[A-Za-z0-9._+/-]*[A-Za-z])(?=[A-Za-z0-9._+/-]*[0-9])[A-Za-z0-9._+/-]{20,}\\s*</string>",
+    "flags": "i",
+    "languages": [
+      "plist"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Remove the hardcoded value and rotate exposed credentials. For client-safe build settings, use <string>$(API_KEY)</string> with API_KEY defined in an uncommitted .xcconfig. Keep real secrets on your backend; build substitution does not hide values in a shipped app.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": "\\.[pP][lL][iI][sS][tT]$"
   }
 ];

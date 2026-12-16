@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from argus_languages import scan_directory
+from argus_languages.rules_loader import LoadedRule
+from argus_languages.scanner import scan_path
 
 
 def test_finds_dart_cleartext_http(tmp_path: Path) -> None:
@@ -81,7 +84,7 @@ def test_finds_flutter_ios_ats_disabled(tmp_path: Path) -> None:
         "<dict><key>NSAllowsArbitraryLoads</key><true/></dict>\n"
     )
     result = scan_directory(tmp_path)
-    assert any(f.rule_id == "flutter-ios-arbitrary-loads" for f in result.findings)
+    assert any(f.rule_id == "ios-ats-disabled" for f in result.findings)
 
 
 def test_skips_generated_dart_files(tmp_path: Path) -> None:
@@ -90,3 +93,40 @@ def test_skips_generated_dart_files(tmp_path: Path) -> None:
     src.write_text('const apiKey = "hardcoded-secret-key-12345";\n')
     result = scan_directory(tmp_path)
     assert not any(f.file.endswith("model.g.dart") for f in result.findings)
+
+
+def test_ios_plist_layouts_and_controls(tmp_path: Path) -> None:
+    for app in ("Runner", "NativeApp"):
+        plist = tmp_path / "ios" / app / "Info.plist"
+        plist.parent.mkdir(parents=True)
+        plist.write_text(
+            "<!--\n<key>NSAllowsArbitraryLoads</key><true/>\n-->\n"
+            "<dict><key>NSAllowsArbitraryLoads</key><true/></dict>\n"
+        )
+    (tmp_path / "Settings.plist").write_text(
+        "<dict>\n"
+        "<key>API_SECRET</key><string>A1b2C3d4E5f6G7h8I9j0</string>\n"
+        "<key>API_TOKEN</key><string>${API_TOKEN}</string>\n"
+        "<key>API_KEY</key><string>$(API_KEY)</string>\n"
+        "<key>PASSWORD</key><string>YOUR_PASSWORD_1234567890</string>\n"
+        "<key>API_KEY</key><string>abcdefghijklmnopqrst</string>\n"
+        "<key>API_KEY</key><string>12345678901234567890</string>\n"
+        "<key>DISPLAY_NAME</key><string>A1b2C3d4E5f6G7h8I9j0</string></dict>\n"
+        "<key>localhost</key><dict>"
+        "<key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>\n"
+        "<key>example.com</key><dict>"
+        "<key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>\n"
+    )
+    findings = scan_directory(tmp_path).findings
+    assert sorted(f.line for f in findings if f.rule_id == "ios-ats-disabled") == [4, 4, 10]
+    assert [f.line for f in findings if f.rule_id == "ios-secret-in-plist"] == [2]
+
+def test_plist_does_not_run_generic_source_rules(tmp_path: Path) -> None:
+    rule = LoadedRule(
+        id="fixture-source", title="Test marker", severity="moderate",
+        pattern=re.compile("fixtureMarker"),
+    )
+    (tmp_path / "Settings.plist").write_text("<string>fixtureMarker</string>\n")
+    (tmp_path / "source.js").write_text("fixtureMarker();\n")
+    findings = scan_path(tmp_path, rules=[rule]).findings
+    assert [f.file for f in findings] == ["source.js"]
