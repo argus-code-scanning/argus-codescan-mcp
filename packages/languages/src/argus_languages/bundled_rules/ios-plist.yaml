@@ -1,0 +1,18 @@
+- id: ios-ats-disabled
+  title: iOS App Transport Security allows insecure loads
+  severity: moderate
+  languages: [plist, flutter]
+  paths: '\.[pP][lL][iI][sS][tT]$'
+  multiline: true
+  fix_guidance: Remove the ATS exception and use HTTPS for network requests.
+  pattern: '<key>NSAllowsArbitraryLoads</key>\s*<true\s*/>|<key>\s*(?!localhost\.?\s*</key>|127\.0\.0\.1\s*</key>|\[?::1\]?\s*</key>)[A-Za-z0-9.-]+\s*</key>\s*<dict>(?:(?!</?dict\b|<key>NSExceptionAllowsInsecureHTTPLoads</key>)[\s\S])*<key>NSExceptionAllowsInsecureHTTPLoads</key>\s*<true\s*/>'
+
+- id: ios-secret-in-plist
+  title: Credential embedded in an iOS property list
+  severity: high
+  languages: [plist, flutter]
+  paths: '\.[pP][lL][iI][sS][tT]$'
+  multiline: true
+  flags: [i]
+  fix_guidance: Remove the credential from the plist and rotate it if it was committed.
+  pattern: '<key>[^<]*(?:secret|password|token|api[_-]?key|access[_-]?key)[^<]*</key>\s*<string>\s*(?:AKIA[A-Z0-9]{16}|ghp_[A-Za-z0-9]{36,}|sk_live_[A-Za-z0-9]{16,})\s*</string>'

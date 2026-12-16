@@ -38,7 +38,7 @@ def test_finds_flutter_ios_ats_disabled(tmp_path: Path) -> None:
         "<dict><key>NSAllowsArbitraryLoads</key><true/></dict>\n"
     )
     result = scan_directory(tmp_path)
-    assert any(f.rule_id == "flutter-ios-arbitrary-loads" for f in result.findings)
+    assert any(f.rule_id == "ios-ats-disabled" for f in result.findings)
 
 
 def test_skips_generated_dart_files(tmp_path: Path) -> None:
@@ -47,3 +47,24 @@ def test_skips_generated_dart_files(tmp_path: Path) -> None:
     src.write_text('const apiKey = "hardcoded-secret-key-12345";\n')
     result = scan_directory(tmp_path)
     assert not any(f.file.endswith("model.g.dart") for f in result.findings)
+
+
+def test_ios_plist_layouts_and_controls(tmp_path: Path) -> None:
+    for app in ("Runner", "NativeApp"):
+        plist = tmp_path / "ios" / app / "Info.plist"
+        plist.parent.mkdir(parents=True)
+        plist.write_text(
+            "<!--\n<key>NSAllowsArbitraryLoads</key><true/>\n-->\n"
+            "<dict><key>NSAllowsArbitraryLoads</key><true/></dict>\n"
+        )
+    (tmp_path / "Settings.plist").write_text(
+        "<dict><key>API_SECRET</key><string>sk_live_" + "a" * 20 + "</string>"
+        "<key>API_TOKEN</key><string>${API_TOKEN}</string></dict>\n"
+        "<key>localhost</key><dict>"
+        "<key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>\n"
+        "<key>example.com</key><dict>"
+        "<key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>\n"
+    )
+    findings = scan_directory(tmp_path).findings
+    assert sorted(f.line for f in findings if f.rule_id == "ios-ats-disabled") == [3, 4, 4]
+    assert sum(f.rule_id == "ios-secret-in-plist" for f in findings) == 1

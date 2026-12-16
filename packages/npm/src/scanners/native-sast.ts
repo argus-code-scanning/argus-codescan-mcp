@@ -23,6 +23,7 @@ const SKIP_DIRS = new Set([
 ]);
 
 const EXT_LANG: Record<string, string> = {
+  ".plist": "plist",
   ".js": "javascript", ".jsx": "javascript", ".ts": "typescript", ".tsx": "typescript",
   ".py": "python", ".java": "java", ".php": "php", ".go": "go", ".rb": "ruby", ".rs": "rust",
   ".cs": "csharp", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift",
@@ -578,12 +579,13 @@ function languageOf(name: string, full?: string): string | undefined {
 
 // Config files and templates only get rules written for them; generic code rules would misfire
 // on KEY=value or on HTML.
-const CONFIG_LANGUAGES = new Set(["spring-config", "html", "vue", "sql"]);
+const CONFIG_LANGUAGES = new Set(["spring-config", "html", "vue", "sql", "plist"]);
 
 // Same default set as argus-scan: its cookie and PII-in-logs packs run in every code scan.
 // The Java, Rust, Go and TLS packs are generated from argus-languages. Where npm still has an
 // older copy of a rule with the same id (java-xxe, spring-csrf-disabled…), the shared version wins.
 const SHARED_DEFAULT_RULES = sharedRules(
+  "ios-plist",
   "cookies", "pii", "prototype-pollution", "header-injection", "vibe", "java", "rust", "go",
   "migrations", "tls", "open-redirect",
 );
@@ -659,7 +661,9 @@ export async function runNativeSast(
       continue;
     }
     const lines = content.split("\n");
-    const scanSource = lines.map((line) => (isComment(line, lang) ? "" : line)).join("\n");
+    const scanSource = lang === "plist"
+      ? content.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, " "))
+      : lines.map((line) => (isComment(line, lang) ? "" : line)).join("\n");
     const isDir = lstatSync(target).isDirectory();
     const rel = relative(isDir ? target : dirname(target), file);
     const posixRel = rel.split(sep).join("/");
