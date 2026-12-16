@@ -5,6 +5,7 @@ import re
 import warnings
 from bisect import bisect_right
 from pathlib import Path
+from xml.parsers import expat
 
 from argus_languages.dependency_sources import scan_dependency_sources
 from argus_languages.discover import SUPPORTED_LANGUAGES, discover_files
@@ -54,6 +55,7 @@ COMMENT_PREFIX: dict[str, tuple[str, ...]] = {
     "sql": ("--", "/*"),
     "dart": ("//",),
     "flutter": ("#", "//", "<!--"),
+    "android-manifest": ("<!--",),
 }
 
 
@@ -233,6 +235,63 @@ def _scan_content(
                     context=finding_context,
                 )
             )
+    if language == "android-manifest":
+        parser = expat.ParserCreate(namespace_separator="}")
+        parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
+
+        def on_start(name: str, attrs: dict[str, str]) -> None:
+            local_name = name.rsplit("}", 1)[-1]
+            debuggable = next(
+                (value for key, value in attrs.items() if key.rsplit("}", 1)[-1] == "debuggable"),
+                None,
+            )
+            if local_name != "application" or (debuggable or "").lower() != "true":
+                return
+            line_number = parser.CurrentLineNumber
+            marker = markers[line_number - 1] if 0 < line_number <= len(markers) else None
+            description = f"Language: {language}"
+            if marker is not None and marker.covers("android-debuggable"):
+                if marker.reason:
+                    if suppressed is not None:
+                        suppressed.append(
+                            {
+                                "rule_id": "android-debuggable",
+                                "file": relative,
+                                "line": line_number,
+                                "reason": marker.reason,
+                            }
+                        )
+                    return
+                description += _IGNORE_HINT.format(rule="android-debuggable")
+            severity = Severity.HIGH
+            finding_context = ""
+            if context:
+                severity = downgrade(severity)
+                finding_context = context
+            findings.append(
+                Finding(
+                    title=(
+                        "Android application is debuggable — disable android:debuggable "
+                        "in production"
+                    ),
+                    severity=severity,
+                    tool=TOOL_NAME,
+                    file=relative,
+                    line=line_number,
+                    rule_id="android-debuggable",
+                    description=description,
+                    language=language,
+                    fix_guidance=(
+                        "Remove android:debuggable or set it to false in the main/release manifest."
+                    ),
+                    context=finding_context,
+                )
+            )
+        parser.StartElementHandler = on_start
+        try:
+            parser.Parse(content, True)
+        except expat.ExpatError:
+            pass
     if include_regex_analysis and not generated:
         regex_findings = _regex_dos_findings(relative, language, content)
     else:

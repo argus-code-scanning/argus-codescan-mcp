@@ -177,7 +177,10 @@ def classify_file(path: Path, root: Path, content: str) -> LanguageId | None:
         return "agent-rules"
 
     if name == "androidmanifest.xml":
-        return "flutter"
+        parts = [part.lower() for part in Path(rel).parts]
+        if any(parts[i : i + 2] == ["src", "debug"] for i in range(len(parts) - 1)):
+            return None
+        return "android-manifest"
     apple_path = "ios" in rel.lower() or "macos" in rel.lower()
     if name == "info.plist" and (apple_path or "CFBundle" in content):
         return "flutter"
@@ -307,6 +310,7 @@ SUPPORTED_LANGUAGES = sorted(
         "html",
         "sql",
         "flutter",
+        "android-manifest",
         "dart",
         "blade",
         "composer",
