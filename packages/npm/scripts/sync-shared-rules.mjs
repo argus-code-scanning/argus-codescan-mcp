@@ -30,11 +30,13 @@ export const PACKS = [
   "migrations",
   "tls",
   "open-redirect",
+  "ios-swift",
 ];
 
 // YAML language names -> argus-native language names. Rules without `languages` run on
 // source code and HTML/Vue templates (where trackers and fingerprinting scripts live).
 const LANGS = {
+  swift: "swift",
   python: "python", javascript: "javascript", typescript: "typescript", java: "java",
   kotlin: "kotlin", go: "go", php: "php", ruby: "ruby", csharp: "csharp",
   "spring-config": "spring-config", html: "html", vue: "vue", sql: "sql",

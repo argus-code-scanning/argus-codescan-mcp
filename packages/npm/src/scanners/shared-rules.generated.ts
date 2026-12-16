@@ -2182,5 +2182,41 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "guardedBy": "strings\\.HasPrefix\\s*\\([^\\n]*?,\\s*\\\"//?\\\"\\s*\\)|\\.Hostname\\s*\\(\\s*\\)|\\.Host\\s*[!=]=|\\.IsAbs\\s*\\(\\s*\\)|\\b(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)\\w*\\s*\\[|slices\\.Contains\\s*\\(\\s*(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)",
     "inlineIgnore": true,
     "paths": ""
+  },
+  {
+    "id": "ios-keychain-always-accessible",
+    "pack": "ios-swift",
+    "title": "iOS Keychain item uses always-accessible protection",
+    "severity": "moderate",
+    "source": "\\bkSecAttrAccessibleAlways(?:ThisDeviceOnly)?\\b",
+    "flags": "",
+    "languages": [
+      "swift"
+    ],
+    "multiline": false,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Use the most restrictive Keychain accessibility class supported by the app.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "ios-token-in-userdefaults",
+    "pack": "ios-swift",
+    "title": "Credential stored in iOS UserDefaults",
+    "severity": "moderate",
+    "source": "\\bUserDefaults\\s*\\.\\s*standard\\s*\\.\\s*set\\s*\\(\\s*(?!nil\\s*,)(?:[^,;()]|\\([^,;()]*\\))+,\\s*forKey\\s*:\\s*\"[^\"\\r\\n]*(?:token|password|session(?:[_-]?(?:id|key|credential))?)[^\"\\r\\n]*\"\\s*\\)",
+    "flags": "i",
+    "languages": [
+      "swift"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Store authentication credentials in the Keychain instead of UserDefaults.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
   }
 ];
