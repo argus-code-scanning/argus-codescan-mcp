@@ -49,6 +49,7 @@ RULE_FILES = (
     "shell.yaml",
     "powershell.yaml",
     "batch.yaml",
+    "web-server.yaml",
 )
 
 

@@ -133,6 +133,24 @@ def _is_spring_config(name: str) -> bool:
     return name.startswith("application") and name.endswith((".properties", ".yml", ".yaml"))
 
 
+_TOMCAT_MANAGER_CONTEXT = re.compile(
+    r"(?:^|/)(?:host-)?manager/meta-inf/context\.xml$|(?:^|/)catalina/[^/]+/(?:host-)?manager\.xml$"
+)
+
+
+def _web_server_language(rel: str, name: str) -> LanguageId | None:
+    """IIS web.config (and its transforms, not web.Debug.config), Tomcat, Caddyfile (#376)."""
+    if name == "web.config" or (
+        name.startswith("web.") and name.endswith(".config") and name != "web.debug.config"
+    ):
+        return "iis-config"
+    if name == "tomcat-users.xml" or _TOMCAT_MANAGER_CONTEXT.search(rel.lower()):
+        return "tomcat-config"
+    if name == "caddyfile" or name.startswith("caddyfile.") or name.endswith(".caddyfile"):
+        return "caddy-config"
+    return None
+
+
 def _is_generated_dart(name: str) -> bool:
     lower = name.lower()
     return any(lower.endswith(suffix) for suffix in GENERATED_DART_SUFFIXES)
@@ -200,6 +218,10 @@ def classify_file(path: Path, root: Path, content: str) -> LanguageId | None:
         return "python-requirements"
     if name == "pyproject.toml":
         return "python-manifest"
+
+    web_server = _web_server_language(rel, name)
+    if web_server:
+        return web_server
 
     if name == "dockerfile" or name.endswith(".dockerfile"):
         return "docker"
@@ -322,5 +344,8 @@ SUPPORTED_LANGUAGES = sorted(
         "npm-manifest",
         "python-requirements",
         "python-manifest",
+        "iis-config",
+        "tomcat-config",
+        "caddy-config",
     }
 )

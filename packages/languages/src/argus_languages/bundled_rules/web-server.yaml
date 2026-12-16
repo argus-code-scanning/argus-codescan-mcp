@@ -1,0 +1,89 @@
+# Web server configuration (#376): IIS web.config (and web.Release.config transforms; web.Debug.config
+# is skipped), Tomcat tomcat-users.xml and manager context descriptors, Caddyfiles. Each file type
+# only gets the rules written for it. XML attributes can sit on several lines, so the XML rules match
+# across lines; <!-- --> blocks are not scanned (Tomcat ships its example users commented out).
+
+- id: iis-detailed-errors
+  title: ASP.NET / IIS shows detailed error pages to every visitor
+  severity: medium
+  pattern: '<customErrors\b[^>]*\bmode\s*=\s*["'']Off["'']|<httpErrors\b[^>]*\berrorMode\s*=\s*["'']Detailed["'']'
+  flags: [i]
+  multiline: true
+  languages: [iis-config]
+  fix_guidance: >-
+    Use customErrors mode="RemoteOnly" (or "On") and httpErrors errorMode="DetailedLocalOnly" (the
+    default) or "Custom", so remote visitors get a generic error page instead of stack traces,
+    source lines and framework versions.
+
+- id: iis-debug-compilation
+  title: ASP.NET compilation debug="true" in web.config
+  severity: medium
+  pattern: '<compilation\b[^>]*\bdebug\s*=\s*["'']true["'']'
+  flags: [i]
+  multiline: true
+  languages: [iis-config]
+  fix_guidance: >-
+    Set debug="false" (or remove the attribute) for production, for example with a web.Release.config
+    transform. Debug builds show detailed errors and turn off request timeouts and batch compilation.
+
+- id: iis-directory-browse
+  title: IIS directory browsing enabled
+  severity: medium
+  pattern: '<directoryBrowse\b[^>]*\benabled\s*=\s*["'']true["'']'
+  flags: [i]
+  multiline: true
+  languages: [iis-config]
+  fix_guidance: >-
+    Set <directoryBrowse enabled="false" /> so folders without a default document don't list their
+    files (backups, config copies, uploads).
+
+- id: tomcat-default-credentials
+  title: Tomcat user with an empty or well-known default password
+  severity: critical
+  # tomcat/tomcat, admin/admin, admin with no password, role1/role1, tomcat/s3cret (the Tomcat docs
+  # example) and the other passwords login scanners try first against /manager.
+  pattern: '<user\b(?=[^>]*\bpassword\s*=\s*["''](?:|tomcat|admin|manager|role1|both|s3cret|secret|password|changeit|changeme)["''])[^>]*>'
+  flags: [i]
+  multiline: true
+  languages: [tomcat-config]
+  fix_guidance: >-
+    Give every user in tomcat-users.xml a long random password (or store hashed passwords with a
+    CredentialHandler), and remove users you don't need.
+
+- id: tomcat-manager-exposed
+  title: Tomcat manager or host-manager app open to remote users
+  severity: high
+  # A user with a GUI manager role can deploy a WAR, which runs code on the server. allow=".*" on the
+  # manager app's RemoteAddrValve lets any address reach it.
+  pattern: '<user\b(?=[^>]*\broles\s*=\s*["''][^"'']*\b(?:manager|admin)-gui\b)[^>]*>|<Valve\b(?=[^>]*\bRemoteAddrValve\b)(?=[^>]*\ballow\s*=\s*["'']\^?\.[*+]\$?["''])[^>]*>'
+  flags: [i]
+  multiline: true
+  languages: [tomcat-config]
+  fix_guidance: >-
+    Keep the manager apps limited to admin addresses with a RemoteAddrValve (Tomcat's default allows
+    only 127.0.0.1 and ::1), and give manager-gui / admin-gui roles only to users who need them,
+    with strong passwords.
+
+- id: tomcat-manager-exposed
+  title: Tomcat manager or host-manager app open to remote users
+  severity: high
+  # The manager app's own context descriptor with its RemoteAddrValve removed (or commented out).
+  pattern: '<Context\b(?![\s\S]*\bRemoteAddrValve\b)[^>]*>'
+  flags: [i]
+  multiline: true
+  languages: [tomcat-config]
+  paths: '(?:^|/)(?:host-)?manager/META-INF/context\.xml$|(?:^|/)Catalina/[^/]+/(?:host-)?manager\.xml$'
+  fix_guidance: >-
+    Put the RemoteAddrValve back in the manager app's context.xml (Tomcat's default allows only
+    127.0.0.1 and ::1), so the manager can't be reached from other addresses.
+
+- id: caddy-browse
+  title: Caddy file_server browse lists directory contents
+  severity: medium
+  pattern: '^[ \t]*file_server\b[^\n{#]*\bbrowse\b|^[ \t]*file_server\b[^\n{#]*\{[^}]*?^[ \t]*browse\b'
+  flags: [m]
+  multiline: true
+  languages: [caddy-config]
+  fix_guidance: >-
+    Remove browse from file_server unless the site is meant to be a public file listing, so folders
+    without an index file don't list everything in them.

@@ -568,10 +568,27 @@ function isSpringConfig(name: string): boolean {
   return /^(?:application|bootstrap)(?:-[\w.-]+)?\.(?:properties|ya?ml)$/.test(name);
 }
 
+const TOMCAT_MANAGER_CONTEXT =
+  /(?:^|\/)(?:host-)?manager\/meta-inf\/context\.xml$|(?:^|\/)catalina\/[^/]+\/(?:host-)?manager\.xml$/;
+
+/** IIS web.config (and its transforms, not web.Debug.config), Tomcat, Caddyfile (#376). */
+function webServerLanguage(name: string, full?: string): string | undefined {
+  const lower = name.toLowerCase();
+  if (lower === "web.config" || (lower.startsWith("web.") && lower.endsWith(".config") && lower !== "web.debug.config")) {
+    return "iis-config";
+  }
+  if (lower === "tomcat-users.xml") return "tomcat-config";
+  if (full && TOMCAT_MANAGER_CONTEXT.test(full.split(sep).join("/").toLowerCase())) return "tomcat-config";
+  if (lower === "caddyfile" || lower.startsWith("caddyfile.") || lower.endsWith(".caddyfile")) return "caddy-config";
+  return undefined;
+}
+
 /** Language for a file name, or undefined when argus-native doesn't scan it. */
 function languageOf(name: string, full?: string): string | undefined {
   if (name.toLowerCase() === "androidmanifest.xml") return "android-manifest";
   if (isSpringConfig(name)) return "spring-config";
+  const webServer = webServerLanguage(name, full);
+  if (webServer) return webServer;
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".")).toLowerCase() : "";
   if (!ext && full) return shebangLanguage(full);
   return EXT_LANG[ext];
@@ -579,14 +596,16 @@ function languageOf(name: string, full?: string): string | undefined {
 
 // Config files and templates only get rules written for them; generic code rules would misfire
 // on KEY=value or on HTML.
-const CONFIG_LANGUAGES = new Set(["spring-config", "html", "vue", "sql"]);
+const CONFIG_LANGUAGES = new Set(["spring-config", "html", "vue", "sql", "iis-config", "tomcat-config", "caddy-config"]);
+// Tomcat ships its example users inside multi-line <!-- --> blocks: those lines aren't config.
+const XML_CONFIG_LANGUAGES = new Set(["iis-config", "tomcat-config"]);
 
 // Same default set as argus-scan: its cookie and PII-in-logs packs run in every code scan.
 // The Java, Rust, Go and TLS packs are generated from argus-languages. Where npm still has an
 // older copy of a rule with the same id (java-xxe, spring-csrf-disabled…), the shared version wins.
 const SHARED_DEFAULT_RULES = sharedRules(
   "cookies", "pii", "prototype-pollution", "header-injection", "vibe", "java", "rust", "go",
-  "migrations", "tls", "open-redirect", "ios-swift",
+  "migrations", "tls", "open-redirect", "ios-swift", "web-server",
 );
 const SHARED_IDS = new Set(SHARED_DEFAULT_RULES.map((r) => r.id));
 const DEFAULT_RULES: Rule[] = [...RULES.filter((r) => !SHARED_IDS.has(r.id)), ...SHARED_DEFAULT_RULES];
@@ -660,7 +679,10 @@ export async function runNativeSast(
       continue;
     }
     const lines = content.split("\n");
-    const scanSource = lines.map((line) => (isComment(line, lang) ? "" : line)).join("\n");
+    const uncommented = XML_CONFIG_LANGUAGES.has(lang)
+      ? content.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ""))
+      : content;
+    const scanSource = uncommented.split("\n").map((line) => (isComment(line, lang) ? "" : line)).join("\n");
     const isDir = lstatSync(target).isDirectory();
     const rel = relative(isDir ? target : dirname(target), file);
     const posixRel = rel.split(sep).join("/");

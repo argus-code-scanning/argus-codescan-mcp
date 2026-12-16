@@ -2218,5 +2218,131 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "guardedBy": "",
     "inlineIgnore": true,
     "paths": ""
+  },
+  {
+    "id": "iis-detailed-errors",
+    "pack": "web-server",
+    "title": "ASP.NET / IIS shows detailed error pages to every visitor",
+    "severity": "moderate",
+    "source": "<customErrors\\b[^>]*\\bmode\\s*=\\s*[\"']Off[\"']|<httpErrors\\b[^>]*\\berrorMode\\s*=\\s*[\"']Detailed[\"']",
+    "flags": "i",
+    "languages": [
+      "iis-config"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Use customErrors mode=\"RemoteOnly\" (or \"On\") and httpErrors errorMode=\"DetailedLocalOnly\" (the default) or \"Custom\", so remote visitors get a generic error page instead of stack traces, source lines and framework versions.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "iis-debug-compilation",
+    "pack": "web-server",
+    "title": "ASP.NET compilation debug=\"true\" in web.config",
+    "severity": "moderate",
+    "source": "<compilation\\b[^>]*\\bdebug\\s*=\\s*[\"']true[\"']",
+    "flags": "i",
+    "languages": [
+      "iis-config"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Set debug=\"false\" (or remove the attribute) for production, for example with a web.Release.config transform. Debug builds show detailed errors and turn off request timeouts and batch compilation.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "iis-directory-browse",
+    "pack": "web-server",
+    "title": "IIS directory browsing enabled",
+    "severity": "moderate",
+    "source": "<directoryBrowse\\b[^>]*\\benabled\\s*=\\s*[\"']true[\"']",
+    "flags": "i",
+    "languages": [
+      "iis-config"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Set <directoryBrowse enabled=\"false\" /> so folders without a default document don't list their files (backups, config copies, uploads).",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "tomcat-default-credentials",
+    "pack": "web-server",
+    "title": "Tomcat user with an empty or well-known default password",
+    "severity": "critical",
+    "source": "<user\\b(?=[^>]*\\bpassword\\s*=\\s*[\"'](?:|tomcat|admin|manager|role1|both|s3cret|secret|password|changeit|changeme)[\"'])[^>]*>",
+    "flags": "i",
+    "languages": [
+      "tomcat-config"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Give every user in tomcat-users.xml a long random password (or store hashed passwords with a CredentialHandler), and remove users you don't need.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "tomcat-manager-exposed",
+    "pack": "web-server",
+    "title": "Tomcat manager or host-manager app open to remote users",
+    "severity": "high",
+    "source": "<user\\b(?=[^>]*\\broles\\s*=\\s*[\"'][^\"']*\\b(?:manager|admin)-gui\\b)[^>]*>|<Valve\\b(?=[^>]*\\bRemoteAddrValve\\b)(?=[^>]*\\ballow\\s*=\\s*[\"']\\^?\\.[*+]\\$?[\"'])[^>]*>",
+    "flags": "i",
+    "languages": [
+      "tomcat-config"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Keep the manager apps limited to admin addresses with a RemoteAddrValve (Tomcat's default allows only 127.0.0.1 and ::1), and give manager-gui / admin-gui roles only to users who need them, with strong passwords.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "tomcat-manager-exposed",
+    "pack": "web-server",
+    "title": "Tomcat manager or host-manager app open to remote users",
+    "severity": "high",
+    "source": "<Context\\b(?![\\s\\S]*\\bRemoteAddrValve\\b)[^>]*>",
+    "flags": "i",
+    "languages": [
+      "tomcat-config"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Put the RemoteAddrValve back in the manager app's context.xml (Tomcat's default allows only 127.0.0.1 and ::1), so the manager can't be reached from other addresses.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": "(?:^|/)(?:host-)?manager/META-INF/context\\.xml$|(?:^|/)Catalina/[^/]+/(?:host-)?manager\\.xml$"
+  },
+  {
+    "id": "caddy-browse",
+    "pack": "web-server",
+    "title": "Caddy file_server browse lists directory contents",
+    "severity": "moderate",
+    "source": "^[ \\t]*file_server\\b[^\\n{#]*\\bbrowse\\b|^[ \\t]*file_server\\b[^\\n{#]*\\{[^}]*?^[ \\t]*browse\\b",
+    "flags": "m",
+    "languages": [
+      "caddy-config"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Remove browse from file_server unless the site is meant to be a public file listing, so folders without an index file don't list everything in them.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
   }
 ];
