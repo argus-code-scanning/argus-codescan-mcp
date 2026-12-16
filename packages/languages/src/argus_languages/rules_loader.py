@@ -44,6 +44,7 @@ RULE_FILES = (
     "migrations.yaml",
     "tls.yaml",
     "open-redirect.yaml",
+    "ios-swift.yaml",
     "agent-rules.yaml",
     "shell.yaml",
     "powershell.yaml",

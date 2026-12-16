@@ -1,0 +1,15 @@
+- id: ios-keychain-always-accessible
+  title: iOS Keychain item uses always-accessible protection
+  severity: moderate
+  languages: [swift]
+  fix_guidance: Use the most restrictive Keychain accessibility class supported by the app.
+  pattern: '\bkSecAttrAccessibleAlways(?:ThisDeviceOnly)?\b'
+
+- id: ios-token-in-userdefaults
+  title: Credential stored in iOS UserDefaults
+  severity: moderate
+  languages: [swift]
+  multiline: true
+  flags: [i]
+  fix_guidance: Store authentication credentials in the Keychain instead of UserDefaults.
+  pattern: '\bUserDefaults\s*\.\s*standard\s*\.\s*set\s*\(\s*(?!nil\s*,)(?:[^,;()]|\([^,;()]*\))+,\s*forKey\s*:\s*"[^"\r\n]*(?:token|password|session(?:[_-]?(?:id|key|credential))?)[^"\r\n]*"\s*\)'
