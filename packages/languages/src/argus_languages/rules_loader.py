@@ -34,6 +34,7 @@ RULE_FILES = (
     "access-control-web.yaml",
     "dart.yaml",
     "flutter.yaml",
+    "ios-plist.yaml",
     "other.yaml",
     "go.yaml",
     "github-actions.yaml",

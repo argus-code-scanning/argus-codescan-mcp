@@ -2182,5 +2182,41 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "guardedBy": "strings\\.HasPrefix\\s*\\([^\\n]*?,\\s*\\\"//?\\\"\\s*\\)|\\.Hostname\\s*\\(\\s*\\)|\\.Host\\s*[!=]=|\\.IsAbs\\s*\\(\\s*\\)|\\b(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)\\w*\\s*\\[|slices\\.Contains\\s*\\(\\s*(?:[Aa]llow|ALLOW|[Ww]hitelist|WHITELIST|[Ss]afe|SAFE|[Tt]rusted|TRUSTED)",
     "inlineIgnore": true,
     "paths": ""
+  },
+  {
+    "id": "ios-ats-disabled",
+    "pack": "ios-plist",
+    "title": "iOS App Transport Security allows insecure loads",
+    "severity": "moderate",
+    "source": "<key>NSAllowsArbitraryLoads</key>\\s*<true\\s*/>|<key>\\s*(?!localhost\\.?\\s*</key>|127\\.0\\.0\\.1\\s*</key>|\\[?::1\\]?\\s*</key>)[A-Za-z0-9.-]+\\s*</key>\\s*<dict>(?:(?!</?dict\\b|<key>NSExceptionAllowsInsecureHTTPLoads</key>)[\\s\\S])*<key>NSExceptionAllowsInsecureHTTPLoads</key>\\s*<true\\s*/>",
+    "flags": "",
+    "languages": [
+      "plist"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Remove the ATS exception and use HTTPS for network requests.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": "\\.[pP][lL][iI][sS][tT]$"
+  },
+  {
+    "id": "ios-secret-in-plist",
+    "pack": "ios-plist",
+    "title": "Credential embedded in an iOS property list",
+    "severity": "high",
+    "source": "<key>[^<]*(?:secret|password|token|api[_-]?key|access[_-]?key)[^<]*</key>\\s*<string>\\s*(?:AKIA[A-Z0-9]{16}|ghp_[A-Za-z0-9]{36,}|sk_live_[A-Za-z0-9]{16,})\\s*</string>",
+    "flags": "i",
+    "languages": [
+      "plist"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Remove the credential from the plist and rotate it if it was committed.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": "\\.[pP][lL][iI][sS][tT]$"
   }
 ];
