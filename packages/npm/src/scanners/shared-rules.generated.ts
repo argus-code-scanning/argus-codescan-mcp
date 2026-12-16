@@ -2296,7 +2296,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "pack": "web-server",
     "title": "Tomcat manager or host-manager app open to remote users",
     "severity": "high",
-    "source": "<user\\b(?=[^>]*\\broles\\s*=\\s*[\"'][^\"']*\\b(?:manager|admin)-gui\\b)[^>]*>|<Valve\\b(?=[^>]*\\bRemoteAddrValve\\b)(?=[^>]*\\ballow\\s*=\\s*[\"']\\^?\\.[*+]\\$?[\"'])[^>]*>",
+    "source": "<user\\b(?=[^>]*\\broles\\s*=\\s*[\"'][^\"']*\\b(?:manager|admin)-gui\\b)[^>]*>|<Valve\\b(?=[^>]*\\bRemoteAddrValve\\b)(?=[^>]*\\ballow\\s*=\\s*[\"']\\^?\\.[*+]\\$?[\"'])[^>]*>|<Valve\\b(?=[^>]*\\bRemoteCIDRValve\\b)(?=[^>]*\\ballow\\s*=\\s*[\"'][^\"']*/0(?![\\d.]))[^>]*>",
     "flags": "i",
     "languages": [
       "tomcat-config"
@@ -2304,7 +2304,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "multiline": true,
     "confidence": "medium",
     "classification": "unset",
-    "fixGuidance": "Keep the manager apps limited to admin addresses with a RemoteAddrValve (Tomcat's default allows only 127.0.0.1 and ::1), and give manager-gui / admin-gui roles only to users who need them, with strong passwords.",
+    "fixGuidance": "Keep the manager apps limited to admin addresses with a RemoteAddrValve or RemoteCIDRValve (Tomcat's default allows only localhost), and give manager-gui / admin-gui roles only to users who need them, with strong passwords.",
     "guardedBy": "",
     "inlineIgnore": true,
     "paths": ""
@@ -2314,7 +2314,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "pack": "web-server",
     "title": "Tomcat manager or host-manager app open to remote users",
     "severity": "high",
-    "source": "<Context\\b(?![\\s\\S]*\\bRemoteAddrValve\\b)[^>]*>",
+    "source": "<Context\\b(?![\\s\\S]*\\bRemote(?:Addr|CIDR)Valve\\b)[^>]*>",
     "flags": "i",
     "languages": [
       "tomcat-config"
@@ -2322,7 +2322,7 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "multiline": true,
     "confidence": "medium",
     "classification": "unset",
-    "fixGuidance": "Put the RemoteAddrValve back in the manager app's context.xml (Tomcat's default allows only 127.0.0.1 and ::1), so the manager can't be reached from other addresses.",
+    "fixGuidance": "Put the RemoteCIDRValve (RemoteAddrValve before Tomcat 10.1) back in the manager app's context.xml (Tomcat's default allows only localhost), so the manager can't be reached from other addresses.",
     "guardedBy": "",
     "inlineIgnore": true,
     "paths": "(?:^|/)(?:host-)?manager/META-INF/context\\.xml$|(?:^|/)Catalina/[^/]+/(?:host-)?manager\\.xml$"

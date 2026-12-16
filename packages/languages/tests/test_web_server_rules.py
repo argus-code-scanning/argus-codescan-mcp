@@ -82,6 +82,20 @@ MANAGER_CONTEXT_OPEN = """\
 </Context>
 """
 
+# Tomcat 10.1+ ships a RemoteCIDRValve instead.
+MANAGER_CONTEXT_CIDR_DEFAULT = """\
+<Context antiResourceLocking="false" privileged="true" ignoreAnnotations="true">
+  <Valve className="org.apache.catalina.valves.RemoteCIDRValve"
+         allow="127.0.0.0/8,::1/128" />
+</Context>
+"""
+
+MANAGER_CONTEXT_CIDR_OPEN = """\
+<Context antiResourceLocking="false" privileged="true" ignoreAnnotations="true">
+  <Valve className="org.apache.catalina.valves.RemoteCIDRValve" allow="0.0.0.0/0,::/0" />
+</Context>
+"""
+
 MANAGER_CONTEXT_REMOVED = """\
 <Context antiResourceLocking="false" privileged="true" >
 <!--
@@ -154,12 +168,15 @@ def test_tomcat_users(tmp_path: Path) -> None:
 def test_tomcat_manager_remote_addr_valve(tmp_path: Path) -> None:
     _write(tmp_path, "default/webapps/manager/META-INF/context.xml", MANAGER_CONTEXT_DEFAULT)
     _write(tmp_path, "open/webapps/manager/META-INF/context.xml", MANAGER_CONTEXT_OPEN)
+    _write(tmp_path, "cidr/webapps/manager/META-INF/context.xml", MANAGER_CONTEXT_CIDR_DEFAULT)
+    _write(tmp_path, "cidr-open/webapps/manager/META-INF/context.xml", MANAGER_CONTEXT_CIDR_OPEN)
     _write(tmp_path, "removed/webapps/host-manager/META-INF/context.xml", MANAGER_CONTEXT_REMOVED)
     _write(tmp_path, "removed/conf/Catalina/localhost/manager.xml", MANAGER_CONTEXT_REMOVED)
     # An application's own context.xml has no reason to carry the manager's valve.
     _write(tmp_path, "app/META-INF/context.xml", MANAGER_CONTEXT_REMOVED)
 
     assert _findings(tmp_path) == [
+        ("cidr-open/webapps/manager/META-INF/context.xml", "tomcat-manager-exposed", 2, "high"),
         ("open/webapps/manager/META-INF/context.xml", "tomcat-manager-exposed", 2, "high"),
         ("removed/conf/Catalina/localhost/manager.xml", "tomcat-manager-exposed", 1, "high"),
         (

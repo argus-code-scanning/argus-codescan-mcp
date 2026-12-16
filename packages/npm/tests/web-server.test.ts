@@ -76,6 +76,18 @@ const MANAGER_CONTEXT_OPEN = `<Context antiResourceLocking="false" privileged="t
 </Context>
 `;
 
+// Tomcat 10.1+ ships a RemoteCIDRValve instead.
+const MANAGER_CONTEXT_CIDR_DEFAULT = `<Context antiResourceLocking="false" privileged="true" ignoreAnnotations="true">
+  <Valve className="org.apache.catalina.valves.RemoteCIDRValve"
+         allow="127.0.0.0/8,::1/128" />
+</Context>
+`;
+
+const MANAGER_CONTEXT_CIDR_OPEN = `<Context antiResourceLocking="false" privileged="true" ignoreAnnotations="true">
+  <Valve className="org.apache.catalina.valves.RemoteCIDRValve" allow="0.0.0.0/0,::/0" />
+</Context>
+`;
+
 const MANAGER_CONTEXT_REMOVED = `<Context antiResourceLocking="false" privileged="true" >
 <!--
   <Valve className="org.apache.catalina.valves.RemoteAddrValve"
@@ -150,11 +162,14 @@ test("checks the manager apps' RemoteAddrValve", async () => {
   expect(await scan({
     "default/webapps/manager/META-INF/context.xml": MANAGER_CONTEXT_DEFAULT,
     "open/webapps/manager/META-INF/context.xml": MANAGER_CONTEXT_OPEN,
+    "cidr/webapps/manager/META-INF/context.xml": MANAGER_CONTEXT_CIDR_DEFAULT,
+    "cidr-open/webapps/manager/META-INF/context.xml": MANAGER_CONTEXT_CIDR_OPEN,
     "removed/webapps/host-manager/META-INF/context.xml": MANAGER_CONTEXT_REMOVED,
     "removed/conf/Catalina/localhost/manager.xml": MANAGER_CONTEXT_REMOVED,
     // An application's own context.xml has no reason to carry the manager's valve.
     "app/META-INF/context.xml": MANAGER_CONTEXT_REMOVED,
   })).toEqual([
+    ["cidr-open/webapps/manager/META-INF/context.xml", "tomcat-manager-exposed", 2, "high"],
     ["open/webapps/manager/META-INF/context.xml", "tomcat-manager-exposed", 2, "high"],
     ["removed/conf/Catalina/localhost/manager.xml", "tomcat-manager-exposed", 1, "high"],
     ["removed/webapps/host-manager/META-INF/context.xml", "tomcat-manager-exposed", 1, "high"],
