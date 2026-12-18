@@ -1042,6 +1042,9 @@ async def _run_scan(args: argparse.Namespace) -> int:
         if getattr(args, "image", None):
             results.append(await run_trivy_image(args.image, timeout=timeout))
 
+    from argus.tools.kev import mark_known_exploited
+
+    await asyncio.to_thread(mark_known_exploited, results)
     report = AggregatedReport(target=report_target, results=results)
     # Severity is filtered for display only (in _emit), so --fail-on sees every finding.
     report_dict = apply_policy(report.to_dict(), policy, filter_severity=False)

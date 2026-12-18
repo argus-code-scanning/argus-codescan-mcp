@@ -111,6 +111,8 @@ Download-and-run (`curl … \| sh`, `iwr … \| iex`), encoded commands, certuti
 
 There is **one finding per package**, with every advisory for that version, the version that fixes all of them, how the package gets into your project (`via chrono › time`), and the command for that ecosystem (`cargo update -p time --precise 0.2.23`, `go get …`, `flutter pub upgrade …`). Dev-only packages are lowered one level. When an ecosystem's own tool is installed (npm audit, pip-audit, govulncheck, composer audit, or Trivy for all of them), that tool covers it instead, so nothing is reported twice. Only package names and versions are sent to OSV; `--no-network` (or `ARGUS_NO_NETWORK=1`) skips the check. In the npm package, `package-lock.json` stays with npm audit and every other lockfile goes to OSV.
 
+**Actively exploited CVEs.** A finding whose CVE is in [CISA's Known Exploited Vulnerabilities catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) (attacks seen in the wild) is raised to critical and its title starts with "Actively exploited", so it sorts first. The JSON output lists those CVEs in `known_exploited`. This works for every tool that reports CVEs (OSV, npm audit, pip-audit, composer audit, govulncheck, Trivy). The catalog is downloaded only when a scan has a finding with a CVE, and it's cached for 24 hours in `~/.cache/argus/kev.json`. Nothing from your project is sent. With `--no-network`, Argus uses the cached catalog if there is one. Set `ARGUS_NO_KEV=1` to turn the check off. This is in the Python package for now.
+
 #### npm details
 
 

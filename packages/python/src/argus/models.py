@@ -69,6 +69,8 @@ class Finding:
     package: str = ""
     version: str = ""
     dependency_paths: list[str] = field(default_factory=list)
+    # CVEs of this finding listed in CISA's Known Exploited Vulnerabilities catalog.
+    known_exploited: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -91,6 +93,7 @@ class Finding:
             "package": self.package,
             "version": self.version,
             "dependency_paths": self.dependency_paths,
+            "known_exploited": self.known_exploited,
         }
 
 

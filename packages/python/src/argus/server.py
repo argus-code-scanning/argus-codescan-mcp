@@ -1307,7 +1307,9 @@ async def _finish_scan(
     from argus.formatters.sarif import aggregated_report_to_sarif
     from argus.policy import DataPolicy, apply_policy, load_policy
     from argus.redaction import redact_report
+    from argus.tools.kev import mark_known_exploited
 
+    await asyncio.to_thread(mark_known_exploited, report.results)
     report_dict = report.to_dict()
     data_policy = DataPolicy()
     if target_path:
