@@ -18,6 +18,7 @@ from argus_languages.noise import (
     path_context,
 )
 from argus_languages.rules_loader import LoadedRule, load_rules_from_dir
+from argus_languages.zip_slip import scan_zip_slip
 
 TOOL_NAME = "argus-languages"
 
@@ -137,6 +138,10 @@ def _scan_content(
     suppressed: list[dict[str, object]] | None = None,
     include_regex_analysis: bool = True,
     context: str | None = None,
+    include_zip_slip: bool = True,
+    file_path: Path | None = None,
+    scan_root: Path | None = None,
+    csproj_cache: dict[Path, bool] | None = None,
 ) -> list[Finding]:
     findings: list[Finding] = []
     lines = content.splitlines()
@@ -298,6 +303,37 @@ def _scan_content(
         regex_findings = []
     for finding in regex_findings:
         marker = markers[finding.line - 1]
+        if marker is not None and marker.covers(finding.rule_id):
+            if marker.reason:
+                if suppressed is not None:
+                    suppressed.append(
+                        {
+                            "rule_id": finding.rule_id,
+                            "file": relative,
+                            "line": finding.line,
+                            "reason": marker.reason,
+                        }
+                    )
+                continue
+            finding.description += _IGNORE_HINT.format(rule=finding.rule_id)
+        if context:
+            finding.severity = downgrade(finding.severity)
+            finding.context = context
+        findings.append(finding)
+    if include_zip_slip and not generated:
+        zip_slip_findings = scan_zip_slip(
+            relative,
+            language,
+            content,
+            file_path=file_path,
+            scan_root=scan_root,
+            csproj_cache=csproj_cache,
+            docstrings=docstrings if language == "python" else None,
+        )
+    else:
+        zip_slip_findings = []
+    for finding in zip_slip_findings:
+        marker = markers[finding.line - 1] if 0 < finding.line <= len(markers) else None
         if marker is not None and marker.covers(finding.rule_id):
             if marker.reason:
                 if suppressed is not None:
@@ -843,6 +879,8 @@ def scan_path(target: str | Path, rules: list[LoadedRule] | None = None) -> Scan
     lang_counts: dict[str, int] = {}
     suppressed: list[dict[str, object]] = []
     library_folders: dict[str, bool] = {}
+    csproj_cache: dict[Path, bool] = {}
+    scan_root = path if path.is_dir() else path.parent
     for scanned in files:
         lang_counts[scanned.language] = lang_counts.get(scanned.language, 0) + 1
         try:
@@ -863,6 +901,10 @@ def scan_path(target: str | Path, rules: list[LoadedRule] | None = None) -> Scan
                     and in_vendored_library(path, scanned.relative, library_folders)
                     else None
                 ),
+                include_zip_slip=rules is None,
+                file_path=scanned.path,
+                scan_root=scan_root,
+                csproj_cache=csproj_cache,
             )
         )
         dependency_findings = scan_dependency_sources(
