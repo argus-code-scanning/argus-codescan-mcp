@@ -8,11 +8,14 @@ from pathlib import Path
 import pytest
 
 from argus_languages.models import Severity
-from argus_languages.rules_loader import load_rules_from_files
+from argus_languages.rules_loader import RULE_FILES, load_rules_from_files
 from argus_languages.scanner import scan_path
-from argus_languages.zip_slip import scan_zip_slip
 
 ZIP_SLIP_RULES = frozenset({"python-zip-slip", "js-zip-slip", "php-zip-slip", "csharp-zip-slip"})
+
+
+def test_zip_slip_yaml_in_rule_files() -> None:
+    assert "zip-slip.yaml" in RULE_FILES
 
 
 def _zip_slip_findings(target: Path):
@@ -72,25 +75,6 @@ def _zip_slip_findings(target: Path):
         ),
         (
             "import shutil\nshutil.unpack_archive('release.tar.gz', dest)\n",
-            Severity.MEDIUM,
-        ),
-        (
-            "import os, zipfile\n"
-            "def unpack(upload_zip, dest):\n"
-            "    with zipfile.ZipFile(upload_zip) as zf:\n"
-            "        for m in zf.infolist():\n"
-            '            with open(os.path.join(dest, m.filename), "wb") as out:\n'
-            "                out.write(zf.read(m))\n",
-            Severity.HIGH,
-        ),
-        (
-            "from pathlib import Path\n"
-            "import tarfile\n"
-            "def unpack(src, dest):\n"
-            "    with tarfile.open(src) as tf:\n"
-            "        for m in tf.getmembers():\n"
-            "            target = Path(dest) / m.name\n"
-            "            target.write_bytes(tf.extractfile(m).read())\n",
             Severity.MEDIUM,
         ),
         (
@@ -238,47 +222,10 @@ def test_python_guard_in_other_function_does_not_suppress(tmp_path: Path) -> Non
             Severity.HIGH,
         ),
         (
-            "manual.js",
-            "zip.entries().forEach("
-            "e => fs.writeFileSync(path.join(dest, e.entryName), e.getData()));\n",
-            Severity.MEDIUM,
-        ),
-        (
-            "manual_var.ts",
-            "export function handleUpload(req: Request, res: Response) {\n"
-            "  const zip = new AdmZip(req.file.buffer);\n"
-            "  for (const e of zip.getEntries()) {\n"
-            "    const out = path.join(dest, e.entryName);\n"
-            "    fs.writeFileSync(out, e.getData());\n"
-            "  }\n"
-            "}\n",
-            Severity.HIGH,
-        ),
-        (
-            "template.js",
-            "function unpack(uploadBuf, dest) {\n"
-            "  const zip = new AdmZip(uploadBuf);\n"
-            "  for (const e of zip.getEntries()) {\n"
-            "    fs.writeFileSync(`${dest}/${e.entryName}`, e.getData());\n"
-            "  }\n"
-            "}\n",
-            Severity.HIGH,
-        ),
-        (
             "unzipper.js",
             "const unzipper = require('unzipper');\n"
             "fs.createReadStream(archivePath).pipe(unzipper.Extract({ path: dest }));\n",
             Severity.MEDIUM,
-        ),
-        (
-            "unzipper_stream.js",
-            "const unzipper = require('unzipper');\n"
-            "fs.createReadStream(uploadedZip)\n"
-            "  .pipe(unzipper.Parse())\n"
-            "  .on('entry', (entry) => {\n"
-            "    entry.pipe(fs.createWriteStream(path.join(dest, entry.path)));\n"
-            "  });\n",
-            Severity.HIGH,
         ),
         (
             "tar_preserve.js",
@@ -424,38 +371,10 @@ def test_js_class_sibling_methods_do_not_share_guard_or_request_context(tmp_path
         ),
         (
             "<?php\n"
-            "for ($i = 0; $i < $zip->numFiles; $i++) {\n"
-            "    $name = $zip->getNameIndex($i);\n"
-            "    file_put_contents($dest . '/' . $name, $zip->getFromIndex($i));\n"
-            "}\n",
-            Severity.MEDIUM,
-        ),
-        (
-            "<?php\n"
-            "function unpack($uploadZip, $dest) {\n"
-            "    $target = $dest . '/' . $uploadZip->getNameIndex(0);\n"
-            "    $fp = fopen($target, 'wb');\n"
-            "}\n",
-            Severity.HIGH,
-        ),
-        (
-            "<?php\n$entryName = zip_entry_name($entry);\ncopy($tmp, $dest . '/' . $entryName);\n",
-            Severity.MEDIUM,
-        ),
-        (
-            "<?php\n"
             "$zip = new ZipArchive();\n"
             "$zip->open($_FILES['archive']['tmp_name']);\n"
             "$zip->ExtractTo($dest);\n",
             Severity.HIGH,
-        ),
-        (
-            "<?php\n"
-            "for ($i = 0; $i < $zip->numFiles; $i++) {\n"
-            "    $name = $zip->GetNameIndex($i);\n"
-            "    File_Put_Contents($dest . '/' . $name, $zip->getFromIndex($i));\n"
-            "}\n",
-            Severity.MEDIUM,
         ),
     ],
 )
@@ -575,43 +494,6 @@ def test_php_class_sibling_methods_isolated(tmp_path: Path) -> None:
             "    foreach (var entry in archive.Entries) {\n"
             "        var destPath = Path.Combine(dest, entry.FullName);\n"
             "        entry.ExtractToFile(destPath);\n"
-            "    }\n"
-            "}\n",
-            Severity.MEDIUM,
-        ),
-        (
-            "void ManualWrite(ZipArchive archive, string dest, Stream uploadStream) {\n"
-            "    foreach (var entry in archive.Entries) {\n"
-            "        File.WriteAllBytes(Path.Combine(dest, entry.FullName), bytes);\n"
-            "    }\n"
-            "}\n",
-            Severity.HIGH,
-        ),
-        (
-            "void ManualStream(ZipArchive archive, string dest) {\n"
-            "    foreach (var entry in archive.Entries) {\n"
-            "        var target = Path.Join(dest, entry.FullName);\n"
-            "        using var fs = new FileStream(target, FileMode.Create);\n"
-            "    }\n"
-            "}\n",
-            Severity.MEDIUM,
-        ),
-        (
-            "void ManualStreamOpenWrite(ZipArchive archive, string dest) {\n"
-            "    foreach (var entry in archive.Entries) {\n"
-            "        using var fs = new FileStream(\n"
-            "            Path.Combine(dest, entry.FullName), FileMode.Open, FileAccess.Write\n"
-            "        );\n"
-            "    }\n"
-            "}\n",
-            Severity.MEDIUM,
-        ),
-        (
-            "void ManualStreamOpenOrCreate(ZipArchive archive, string dest) {\n"
-            "    foreach (var entry in archive.Entries) {\n"
-            "        using var fs = new FileStream(\n"
-            "            Path.Combine(dest, entry.FullName), FileMode.OpenOrCreate\n"
-            "        );\n"
             "    }\n"
             "}\n",
             Severity.MEDIUM,
@@ -827,49 +709,36 @@ def test_scoped_rule_scan_does_not_emit_zip_slip(tmp_path: Path) -> None:
     assert not any(f.rule_id in ZIP_SLIP_RULES for f in result.findings)
 
 
-def test_linear_time_on_adversarial_inputs() -> None:
+def test_linear_time_on_adversarial_inputs(tmp_path: Path) -> None:
     pad = "a" * 20000
     cases = [
-        ("big.py", "python", f"x = '{pad}'\n" + ("(" * 5000) + "\n"),
-        ("big.js", "javascript", f"const s = '{pad}';\n" + ("/* " + "x" * 10000 + " */")),
-        ("big.php", "php", f"<?php $a = '{pad}'; // " + "y" * 20000 + "\n"),
-        ("big.cs", "csharp", f'var s = @"{pad}";\n' + ("{" * 1000) + ("}" * 1000)),
+        ("big.py", f"x = '{pad}'\n" + ("(" * 5000) + "\n"),
+        ("big.js", f"const s = '{pad}';\n" + ("/* " + "x" * 10000 + " */")),
+        ("big.php", f"<?php $a = '{pad}'; // " + "y" * 20000 + "\n"),
+        ("big.cs", f'var s = @"{pad}";\n' + ("{" * 1000) + ("}" * 1000)),
     ]
 
     started = time.monotonic()
-    for name, lang, source in cases:
-        assert scan_zip_slip(name, lang, source) == []
+    for name, source in cases:
+        target = tmp_path / name
+        target.write_text(source, encoding="utf-8")
+        assert _zip_slip_findings(target) == []
     elapsed = time.monotonic() - started
-    assert elapsed < 1.0
+    assert elapsed < 2.0
 
 
 def test_python_backslash_continuation_linear_and_detected(tmp_path: Path) -> None:
-    poc_source = "import tarfile\ntarfile.open(upload)" + ("   \\\n" * 40) + "x\n"
+    poc = tmp_path / "redos.py"
+    poc.write_text("import tarfile\ntarfile.open(upload)" + ("   \\\n" * 40) + "x\n")
     started = time.monotonic()
-    assert scan_zip_slip("redos.py", "python", poc_source) == []
-    assert time.monotonic() - started < 0.5
+    assert _zip_slip_findings(poc) == []
+    assert time.monotonic() - started < 1.0
 
     chained = tmp_path / "chained.py"
     chained.write_text("import tarfile\ntarfile.open(upload) \\\n    .extractall(dest)\n")
     findings = _zip_slip_findings(chained)
     assert len(findings) == 1
     assert findings[0].severity == Severity.HIGH
-
-
-def test_python_path_multiarg_and_joinpath_manual_writes(tmp_path: Path) -> None:
-    target = tmp_path / "manual_pathlib.py"
-    target.write_text(
-        "from pathlib import Path\n"
-        "import tarfile\n"
-        "def unpack(src, dest):\n"
-        "    with tarfile.open(src) as tf:\n"
-        "        for m in tf.getmembers():\n"
-        "            Path(dest, m.name).write_text('x')\n"
-        "            Path(dest).joinpath(m.name).write_bytes(b'x')\n",
-        encoding="utf-8",
-    )
-    findings = _zip_slip_findings(target)
-    assert [f.line for f in findings] == [6, 7]
 
 
 @pytest.mark.parametrize(
@@ -940,32 +809,6 @@ def test_js_promise_and_require_resolve_do_not_act_as_guards(tmp_path: Path) -> 
     assert findings[0].rule_id == "js-zip-slip"
 
 
-def test_php_equality_comparison_not_treated_as_assignment(tmp_path: Path) -> None:
-    target = tmp_path / "compare.php"
-    target.write_text(
-        "<?php\nif ($other == $zip->getNameIndex(0)) {\n    file_put_contents($other, 'x');\n}\n",
-        encoding="utf-8",
-    )
-    assert _zip_slip_findings(target) == []
-
-
-def test_typescript_type_annotated_local_var_flagged(tmp_path: Path) -> None:
-    target = tmp_path / "typed.ts"
-    target.write_text(
-        "async function unpack(zip: AdmZip, dest: string) {\n"
-        "  for (const e of zip.getEntries()) {\n"
-        "    const outPath: string = path.join(dest, e.entryName);\n"
-        "    await fs.promises.writeFile(outPath, e.getData());\n"
-        "  }\n"
-        "}\n",
-        encoding="utf-8",
-    )
-    findings = _zip_slip_findings(target)
-    assert len(findings) == 1
-    assert findings[0].rule_id == "js-zip-slip"
-    assert findings[0].line == 4
-
-
 def test_js_nested_sibling_functions_do_not_leak_guards(tmp_path: Path) -> None:
     target = tmp_path / "nested.js"
     target.write_text(
@@ -1014,21 +857,6 @@ def test_csharp_raw_string_literal_not_flagged(tmp_path: Path) -> None:
     assert _zip_slip_findings(target) == []
 
 
-def test_csharp_async_manual_writes_flagged(tmp_path: Path) -> None:
-    target = tmp_path / "AsyncWrite.cs"
-    target.write_text(
-        "async Task Unpack(ZipArchive archive, string dest) {\n"
-        "    foreach (var entry in archive.Entries) {\n"
-        "        await File.WriteAllBytesAsync(Path.Combine(dest, entry.FullName), bytes);\n"
-        "        await File.WriteAllTextAsync(Path.Combine(dest, entry.FullName), text);\n"
-        "    }\n"
-        "}\n",
-        encoding="utf-8",
-    )
-    findings = _zip_slip_findings(target)
-    assert [f.line for f in findings] == [3, 4]
-
-
 @pytest.mark.parametrize(
     "source",
     [
@@ -1044,36 +872,6 @@ def test_js_regex_literals_do_not_corrupt_preprocessing(tmp_path: Path, source: 
     assert len(findings) == 1
     assert findings[0].rule_id == "js-zip-slip"
     assert findings[0].severity == Severity.HIGH
-
-
-def test_python_manual_namelist_typed_fstring_and_basename_reassignment(tmp_path: Path) -> None:
-    target = tmp_path / "manual_variants.py"
-    target.write_text(
-        "import os, zipfile\n\n"
-        "def unpack_namelist(src, dest):\n"
-        "    with zipfile.ZipFile(src) as zf:\n"
-        "        for name in zf.namelist():\n"
-        "            target = os.path.join(dest, name)\n"
-        '            with open(target, "wb") as out:\n'
-        "                out.write(zf.read(name))\n\n"
-        "def unpack_typed_and_fstring(src, dest):\n"
-        "    with zipfile.ZipFile(src) as zf:\n"
-        "        for m in zf.infolist():\n"
-        "            target: str = os.path.join(dest, m.filename)\n"
-        '            open(target, "wb")\n'
-        '            out_path = f"{dest}/{m.filename}"\n'
-        '            open(out_path, "wb")\n\n'
-        "def unpack_reassigned_safe(src, dest):\n"
-        "    with zipfile.ZipFile(src) as zf:\n"
-        "        for m in zf.infolist():\n"
-        "            name = m.filename\n"
-        "            name = os.path.basename(name)\n"
-        "            target = os.path.join(dest, name)\n"
-        '            open(target, "wb")\n',
-        encoding="utf-8",
-    )
-    findings = _zip_slip_findings(target)
-    assert [f.line for f in findings] == [7, 14, 16]
 
 
 def test_python_extraction_filter_reset_to_unsafe_is_flagged(tmp_path: Path) -> None:

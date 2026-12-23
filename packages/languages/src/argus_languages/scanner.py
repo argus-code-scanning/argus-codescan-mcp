@@ -18,7 +18,11 @@ from argus_languages.noise import (
     path_context,
 )
 from argus_languages.rules_loader import LoadedRule, load_rules_from_dir
-from argus_languages.zip_slip import scan_zip_slip
+from argus_languages.zip_slip import (
+    ZIP_SLIP_RULE_IDS,
+    ZipSlipFileState,
+    refine_zip_slip_finding,
+)
 
 TOOL_NAME = "argus-languages"
 
@@ -138,12 +142,12 @@ def _scan_content(
     suppressed: list[dict[str, object]] | None = None,
     include_regex_analysis: bool = True,
     context: str | None = None,
-    include_zip_slip: bool = True,
     file_path: Path | None = None,
     scan_root: Path | None = None,
     csproj_cache: dict[Path, bool] | None = None,
 ) -> list[Finding]:
     findings: list[Finding] = []
+    zip_slip_state: ZipSlipFileState | None = None
     lines = content.splitlines()
     if context is None:
         context = path_context(relative)
@@ -199,6 +203,29 @@ def _scan_content(
             }
 
         for i in sorted(matching_lines):
+            severity = rule.severity
+            confidence = rule.confidence
+            if rule.id in ZIP_SLIP_RULE_IDS:
+                if zip_slip_state is None:
+                    zip_slip_state = ZipSlipFileState.from_source(
+                        language, content, docstrings if language == "python" else None
+                    )
+                refined = refine_zip_slip_finding(
+                    rule.id,
+                    i,
+                    language,
+                    content,
+                    file_path=file_path,
+                    scan_root=scan_root,
+                    csproj_cache=csproj_cache,
+                    docstrings=docstrings if language == "python" else None,
+                    state=zip_slip_state,
+                )
+                if refined is None:
+                    continue
+                severity = refined
+                confidence = "high" if refined == Severity.HIGH else "medium"
+
             marker = markers[i - 1]
             description = f"Language: {language}"
             if marker is not None and rule.allow_inline_ignore and marker.covers(rule.id):
@@ -215,8 +242,6 @@ def _scan_content(
                     continue
                 description += _IGNORE_HINT.format(rule=rule.id)
 
-            severity = rule.severity
-            confidence = rule.confidence
             if rule.guarded_by is not None and rule.guarded_by.search(content):
                 confidence = "low"
                 description += " (the file has a guard for this; check it covers this line)"
@@ -292,6 +317,7 @@ def _scan_content(
                     context=finding_context,
                 )
             )
+
         parser.StartElementHandler = on_start
         try:
             parser.Parse(content, True)
@@ -303,37 +329,6 @@ def _scan_content(
         regex_findings = []
     for finding in regex_findings:
         marker = markers[finding.line - 1]
-        if marker is not None and marker.covers(finding.rule_id):
-            if marker.reason:
-                if suppressed is not None:
-                    suppressed.append(
-                        {
-                            "rule_id": finding.rule_id,
-                            "file": relative,
-                            "line": finding.line,
-                            "reason": marker.reason,
-                        }
-                    )
-                continue
-            finding.description += _IGNORE_HINT.format(rule=finding.rule_id)
-        if context:
-            finding.severity = downgrade(finding.severity)
-            finding.context = context
-        findings.append(finding)
-    if include_zip_slip and not generated:
-        zip_slip_findings = scan_zip_slip(
-            relative,
-            language,
-            content,
-            file_path=file_path,
-            scan_root=scan_root,
-            csproj_cache=csproj_cache,
-            docstrings=docstrings if language == "python" else None,
-        )
-    else:
-        zip_slip_findings = []
-    for finding in zip_slip_findings:
-        marker = markers[finding.line - 1] if 0 < finding.line <= len(markers) else None
         if marker is not None and marker.covers(finding.rule_id):
             if marker.reason:
                 if suppressed is not None:
@@ -901,7 +896,6 @@ def scan_path(target: str | Path, rules: list[LoadedRule] | None = None) -> Scan
                     and in_vendored_library(path, scanned.relative, library_folders)
                     else None
                 ),
-                include_zip_slip=rules is None,
                 file_path=scanned.path,
                 scan_root=scan_root,
                 csproj_cache=csproj_cache,

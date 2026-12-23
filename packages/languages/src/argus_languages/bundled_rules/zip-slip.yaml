@@ -1,0 +1,50 @@
+# Zip Slip (unsafe archive extraction) direct sinks for Python, JS/TS, PHP, and C#.
+# Go, Java/Kotlin/Scala, and Rust keep their own rules in go.yaml, java.yaml, and rust.yaml.
+# Candidate matches are refined by the thin zip-slip post-processor in both packages
+# (zip_slip.py / zip-slip.ts) for non-string/code verification, safe forms (multiline
+# tarfile filter=, extraction_filter, .NET 8+ ZipFile.ExtractToDirectory, basename),
+# same-block path guard suppression, and request/upload severity escalation.
+
+- id: python-zip-slip
+  title: Unsafe archive extraction (Zip Slip)
+  severity: moderate
+  pattern: '\.\s*(?:extractall|extract)\s*\((?![^)\n]*\bfilter\s*=\s*(?:[''"](?:data|tar)[''"]|(?:tarfile\.)?(?:data_filter|tar_filter)\b))|\b(?:shutil\s*\.\s*)?unpack_archive\s*\('
+  languages: [python]
+  multiline: true
+  fix_guidance: >-
+    Validate every archive member path resolves inside the destination directory before
+    extracting (for tarfile, pass filter='data' on Python 3.12+ or check
+    os.path.realpath(dest_path).startswith(os.path.realpath(dest) + os.sep) and reject
+    symlinks).
+
+- id: js-zip-slip
+  title: Unsafe archive extraction (Zip Slip)
+  severity: moderate
+  pattern: '\.\s*(?:extractAllTo|extractAllToAsync|extractEntryTo)\s*\(|\bunzipper\s*\.\s*Extract\s*\(|(?<!\.)\bExtract\s*\(|\btar\s*\.\s*(?:x|extract)\s*\([\s\S]{0,300}?\bpreservePaths\s*:\s*true\b'
+  languages: [javascript, typescript]
+  multiline: true
+  fix_guidance: >-
+    Resolve each archive entry against the destination directory and verify
+    path.resolve(dest, entryName).startsWith(path.resolve(dest) + path.sep) before
+    writing to disk.
+
+- id: php-zip-slip
+  title: Unsafe archive extraction (Zip Slip)
+  severity: moderate
+  pattern: '->\s*extractTo\s*\('
+  flags: [i]
+  languages: [php]
+  fix_guidance: >-
+    Validate each archive entry name before extracting: reject '..' and absolute paths,
+    resolve the target path with realpath(), and verify it starts with
+    realpath($dest) . DIRECTORY_SEPARATOR before writing.
+
+- id: csharp-zip-slip
+  title: Unsafe archive extraction (Zip Slip)
+  severity: moderate
+  pattern: '\.\s*ExtractToFile\s*\(|\bZipFile\s*\.\s*ExtractToDirectory\s*\('
+  languages: [csharp]
+  fix_guidance: >-
+    Canonicalize the target path with Path.GetFullPath(Path.Combine(dest, entry.FullName))
+    and verify it starts with Path.GetFullPath(dest) + Path.DirectorySeparatorChar before
+    extracting, or use ZipFile.ExtractToDirectory on .NET 8+.

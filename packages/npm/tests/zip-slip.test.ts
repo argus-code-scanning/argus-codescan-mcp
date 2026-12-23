@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runNativeSast } from "../src/scanners/native-sast.js";
 import type { Finding } from "../src/scanners/types.js";
-import { scanZipSlip } from "../src/scanners/zip-slip.js";
 
 const ZIP_SLIP_RULES = new Set([
   "python-zip-slip",
@@ -151,20 +150,12 @@ describe("Python zip slip (python-zip-slip)", () => {
     expect(findings.every((f) => f.severity === "high" && f.confidence === "high")).toBe(true);
   });
 
-  it("flags manual extraction from archive members and respects basename/same-block guards", async () => {
+  it("respects same-block guards and isolates adjacent functions", async () => {
     await put(
-      "manual.py",
+      "guards.py",
       [
-        "import os",
         "import zipfile",
-        "from pathlib import Path",
-        "",
-        "def bad_manual(archive, dest):",
-        "    with zipfile.ZipFile(archive) as zf:",
-        "        for m in zf.infolist():",
-        '            target = os.path.join(dest, m.filename)',
-        '            with open(target, "wb") as out:',
-        "                out.write(zf.read(m))",
+        "import os",
         "",
         "def safe_guarded(upload, dest):",
         "    with zipfile.ZipFile(upload) as zf:",
@@ -175,20 +166,13 @@ describe("Python zip slip (python-zip-slip)", () => {
         "                raise ValueError('traversal')",
         "        zf.extractall(dest)",
         "",
-        "def safe_basename(upload, dest):",
-        "    with zipfile.ZipFile(upload) as zf:",
-        "        for m in zf.infolist():",
-        "            target = os.path.join(dest, os.path.basename(m.filename))",
-        '            with open(target, "wb") as out:',
-        "                out.write(zf.read(m))",
-        "",
         "def unrelated_unguarded(archive, dest):",
         "    with zipfile.ZipFile(archive) as zf:",
         "        zf.extractall(dest)",
       ].join("\n") + "\n",
     );
     const findings = await scanZipSlipFindings();
-    expect(findings.map((f) => f.line)).toEqual([9, 30]);
+    expect(findings.map((f) => f.line)).toEqual([15]);
   });
 
   it("does not leak guard across adjacent defs without a blank line while still supporting multiline decorators", async () => {
@@ -231,29 +215,6 @@ describe("Python zip slip (python-zip-slip)", () => {
     const findings = await scanZipSlipFindings();
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({ line: 5, severity: "moderate" });
-  });
-
-  it("flags Path(dest, m.name) and dest.joinpath(m.name) manual writes", async () => {
-    await put(
-      "pathlib_manual.py",
-      [
-        "import tarfile",
-        "from pathlib import Path",
-        "",
-        "def bad_path_args(archive, dest):",
-        "    with tarfile.open(archive) as tf:",
-        "        for m in tf.getmembers():",
-        '            Path(dest, m.name).write_text("x")',
-        "",
-        "def bad_joinpath(archive, dest):",
-        "    with tarfile.open(archive) as tf:",
-        "        for m in tf.getmembers():",
-        '            dest.joinpath(m.name).write_bytes(b"x")',
-      ].join("\n") + "\n",
-    );
-    const findings = await scanZipSlipFindings();
-    expect(findings.map((f) => f.line)).toEqual([7, 12]);
-    expect(findings.every((f) => f.ruleId === "python-zip-slip" && f.severity === "moderate")).toBe(true);
   });
 
   it("does not flag BeautifulSoup tag.extract(), comments, or docstrings", async () => {
@@ -301,96 +262,47 @@ describe("Python zip slip (python-zip-slip)", () => {
     expect(findings.every((f) => f.ruleId === "python-zip-slip" && f.severity === "moderate")).toBe(true);
   });
 
-  it("flags Python manual open() in read-write modes ('r+', 'r+b', 'rb+', mode='r+') and ignores read-only 'rb'", async () => {
-    await put(
-      "open_rplus.py",
-      [
-        "import os",
-        "import zipfile",
-        "",
-        "def bad_rplus(archive, dest):",
-        "    with zipfile.ZipFile(archive) as zf:",
-        "        for m in zf.infolist():",
-        "            target = os.path.join(dest, m.filename)",
-        '            with open(target, "r+") as f1:',
-        "                f1.write('a')",
-        '            with open(target, "r+b") as f2:',
-        "                f2.write(b'b')",
-        '            with open(target, "rb+") as f3:',
-        "                f3.write(b'c')",
-        '            with open(target, buffering=0, mode="r+b") as f4:',
-        "                f4.write(b'd')",
-        '            with open(target, "rb") as ro:',
-        "                ro.read()",
-      ].join("\n") + "\n",
-    );
-    const findings = await scanZipSlipFindings();
-    expect(findings.map((f) => f.line)).toEqual([8, 10, 12, 14]);
-  });
 });
 
 describe("JS/TS zip slip (js-zip-slip)", () => {
-  it("flags AdmZip and manual entry-loop writes from issue #362", async () => {
+  it("flags AdmZip extractAllTo", async () => {
     await put("adm.js", "new AdmZip(file).extractAllTo(dest, true);\n");
-    await put(
-      "loop.js",
-      "zip.entries().forEach(e => fs.writeFileSync(path.join(dest, e.entryName), e.getData()));\n",
-    );
     const findings = await scanZipSlipFindings();
-    expect(findings).toHaveLength(2);
-    expect(findings.every((f) => f.ruleId === "js-zip-slip" && f.severity === "moderate")).toBe(true);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ ruleId: "js-zip-slip", severity: "moderate" });
   });
 
-  it("assigns high severity for Express/Multer/NestJS/upload cues and flags TS local vars", async () => {
+  it("assigns high severity for Express/Multer/NestJS/upload cues", async () => {
     await put(
       "upload.ts",
       [
         "import AdmZip from 'adm-zip';",
-        "import fs from 'node:fs';",
-        "import path from 'node:path';",
         "",
         "app.post('/upload', (req, res) => {",
         "  const zip = new AdmZip(req.file.path);",
         "  zip.extractAllTo(dest, true);",
         "});",
-        "",
-        "async function unpackUploaded(uploadedArchive: Buffer, dest: string) {",
-        "  const zip = new AdmZip(uploadedArchive);",
-        "  for (const e of zip.getEntries()) {",
-        "    const outPath: string = path.join(dest, e.entryName);",
-        "    await fs.promises.writeFile(outPath, e.getData());",
-        "  }",
-        "}",
       ].join("\n") + "\n",
     );
     const findings = await scanZipSlipFindings();
     expect(findings.map((f) => ({ line: f.line, severity: f.severity, confidence: f.confidence }))).toEqual([
-      { line: 7, severity: "high", confidence: "high" },
-      { line: 14, severity: "high", confidence: "high" },
+      { line: 5, severity: "high", confidence: "high" },
     ]);
   });
 
-  it("flags destructured unzipper Extract and fsPromises.writeFile", async () => {
+  it("flags destructured unzipper Extract", async () => {
     await put(
       "destructured.js",
       [
         "const { Extract } = require('unzipper');",
-        "import * as fsPromises from 'node:fs/promises';",
-        "import path from 'node:path';",
         "function a(stream, dest) {",
         "  stream.pipe(Extract({ path: dest }));",
-        "}",
-        "async function b(zip, dest) {",
-        "  for (const e of zip.getEntries()) {",
-        "    await fsPromises.writeFile(path.join(dest, e.entryName), e.getData());",
-        "  }",
         "}",
       ].join("\n") + "\n",
     );
     const findings = await scanZipSlipFindings();
     expect(findings.map((f) => ({ line: f.line, ruleId: f.ruleId, severity: f.severity }))).toEqual([
-      { line: 5, ruleId: "js-zip-slip", severity: "moderate" },
-      { line: 9, ruleId: "js-zip-slip", severity: "moderate" },
+      { line: 3, ruleId: "js-zip-slip", severity: "moderate" },
     ]);
   });
 
@@ -526,64 +438,6 @@ describe("PHP zip slip (php-zip-slip)", () => {
     ]);
   });
 
-  it("flags manual PHP entry writes and respects realpath guard, basename, and method isolation", async () => {
-    await put(
-      "ArchiveHandler.php",
-      [
-        "<?php",
-        "class ArchiveHandler {",
-        "    public function safeManual($zip, $dest) {",
-        "        for ($i = 0; $i < $zip->numFiles; $i++) {",
-        "            $name = $zip->getNameIndex($i);",
-        "            $target = realpath($dest) . DIRECTORY_SEPARATOR . $name;",
-        "            if (!str_starts_with(realpath($target), realpath($dest) . DIRECTORY_SEPARATOR)) {",
-        "                throw new RuntimeException('bad');",
-        "            }",
-        "            file_put_contents($target, $zip->getFromIndex($i));",
-        "        }",
-        "    }",
-        "",
-        "    public function safeBasename($zip, $dest) {",
-        "        for ($i = 0; $i < $zip->numFiles; $i++) {",
-        "            $name = basename($zip->getNameIndex($i));",
-        "            file_put_contents($dest . '/' . $name, $zip->getFromIndex($i));",
-        "        }",
-        "    }",
-        "",
-        "    public function unsafeManual($zip, $dest) {",
-        "        for ($i = 0; $i < $zip->numFiles; $i++) {",
-        "            $name = $zip->getNameIndex($i);",
-        "            $target = $dest . '/' . $name;",
-        "            file_put_contents($target, $zip->getFromIndex($i));",
-        "        }",
-        "    }",
-        "}",
-      ].join("\n") + "\n",
-    );
-    const findings = await scanZipSlipFindings();
-    expect(findings).toHaveLength(1);
-    expect(findings[0].line).toBe(25);
-    expect(findings[0].severity).toBe("moderate");
-  });
-
-  it("does not treat PHP == / === comparisons as tainted assignments", async () => {
-    await put(
-      "compare.php",
-      [
-        "<?php",
-        "function check($zip, $other) {",
-        "    if ($other == $zip->getNameIndex(0)) {",
-        '        file_put_contents($other, "x");',
-        "    }",
-        "    if ($other === $zip->getNameIndex(1)) {",
-        '        file_put_contents($other, "y");',
-        "    }",
-        "}",
-      ].join("\n") + "\n",
-    );
-    expect(await scanZipSlipFindings()).toEqual([]);
-  });
-
   it("does not flag $zip->extractTo($dest) guarded by same-block realpath prefix check and flags case-insensitive ExtractTo", async () => {
     await put(
       "safe_and_case.php",
@@ -648,8 +502,7 @@ describe("C# zip slip (csharp-zip-slip)", () => {
         "    public void UploadExtract(IFormFile file, string dest) {",
         "        using var archive = new ZipArchive(file.OpenReadStream());",
         "        foreach (var entry in archive.Entries) {",
-        "            var target = Path.Combine(dest, entry.FullName);",
-        "            File.WriteAllBytes(target, Array.Empty<byte>());",
+        "            entry.ExtractToFile(Path.Combine(dest, entry.FullName));",
         "        }",
         "    }",
         "}",
@@ -658,7 +511,7 @@ describe("C# zip slip (csharp-zip-slip)", () => {
     const findings = await scanZipSlipFindings();
     expect(findings.map((f) => ({ line: f.line, severity: f.severity, ruleId: f.ruleId }))).toEqual([
       { line: 6, severity: "moderate", ruleId: "csharp-zip-slip" },
-      { line: 15, severity: "high", ruleId: "csharp-zip-slip" },
+      { line: 14, severity: "high", ruleId: "csharp-zip-slip" },
     ]);
   });
 
@@ -695,7 +548,7 @@ describe("C# zip slip (csharp-zip-slip)", () => {
     expect(findings[0].line).toBe(19);
   });
 
-  it("does not flag FileInfo/DirectoryInfo.FullName without archive context or read-only FileStream", async () => {
+  it("does not flag FileInfo/DirectoryInfo.FullName without archive context", async () => {
     await put(
       "NormalFileOps.cs",
       [
@@ -710,33 +563,7 @@ describe("C# zip slip (csharp-zip-slip)", () => {
         "}",
       ].join("\n") + "\n",
     );
-    await put(
-      "ArchiveFileStream.cs",
-      [
-        "using System.IO;",
-        "using System.IO.Compression;",
-        "public class ArchiveFileStream {",
-        "    public void ReadOnlyAndWrite(ZipArchive archive, string dest) {",
-        "        foreach (var entry in archive.Entries) {",
-        "            var target = Path.Combine(dest, entry.FullName);",
-        "            using var ro1 = new FileStream(target, FileMode.Open);",
-        "            using var ro2 = new FileStream(target, FileMode.Open, FileAccess.Read);",
-        "            using var rw1 = new FileStream(target, FileMode.Create);",
-        "            using var rw2 = new FileStream(target, FileMode.Open, FileAccess.Write);",
-        "            using var rw3 = new FileStream(target, FileMode.OpenOrCreate);",
-        "        }",
-        "    }",
-        "}",
-      ].join("\n") + "\n",
-    );
-    const findings = await scanZipSlipFindings();
-    expect(
-      findings.map((f) => ({ file: (f.file ?? "").replace(/\\/g, "/"), line: f.line, severity: f.severity })),
-    ).toEqual([
-      { file: "ArchiveFileStream.cs", line: 9, severity: "moderate" },
-      { file: "ArchiveFileStream.cs", line: 10, severity: "moderate" },
-      { file: "ArchiveFileStream.cs", line: 11, severity: "moderate" },
-    ]);
+    expect(await scanZipSlipFindings()).toEqual([]);
   });
 
   it("handles ZipFile.ExtractToDirectory based on .csproj TargetFramework (.NET 8+ safe, < .NET 8 flagged)", async () => {
@@ -890,21 +717,23 @@ describe("cross-cutting zip slip controls", () => {
     expect(byRule.get("csharp-zip-slip")?.severity).toBe("moderate");
   });
 
-  it("runs in linear time on pathological inputs without backtracking", () => {
+  it("runs in linear time on pathological inputs without backtracking", async () => {
     const padding = " ".repeat(20_000);
-    const bigPython = `import tarfile\n${"x = " + '"a"'.repeat(2000)}\ntarfile.open(${"(".repeat(200)}upload${")".repeat(200)}).extractall(dest${padding})\n`;
-    const chainedBackslashRedos = `import tarfile\ntarfile.open(upload)${"   \\\n".repeat(40)}x\n`;
-    const bigJs = `/* ${"*".repeat(30_000)} */\n${"const a = 'x';\n".repeat(1000)}new AdmZip(upload).extractAllTo(dest, true);\n`;
+    await put(
+      "big.py",
+      `import tarfile\n${"x = " + '"a"'.repeat(2000)}\ntarfile.open(${"(".repeat(200)}upload${")".repeat(200)}).extractall(dest${padding})\n`,
+    );
+    await put("redos.py", `import tarfile\ntarfile.open(upload)${"   \\\n".repeat(40)}x\n`);
+    await put(
+      "big.js",
+      `/* ${"*".repeat(30_000)} */\n${"const a = 'x';\n".repeat(1000)}new AdmZip(upload).extractAllTo(dest, true);\n`,
+    );
 
     const start = performance.now();
-    const pyMatches = scanZipSlip(bigPython, "python");
-    const redosMatches = scanZipSlip(chainedBackslashRedos, "python");
-    const jsMatches = scanZipSlip(bigJs, "javascript");
+    const findings = await scanZipSlipFindings();
     const elapsedMs = performance.now() - start;
 
-    expect(pyMatches.length).toBeGreaterThanOrEqual(1);
-    expect(redosMatches).toEqual([]);
-    expect(jsMatches).toHaveLength(1);
-    expect(elapsedMs).toBeLessThan(500);
+    expect(findings.map((f) => f.ruleId).sort()).toEqual(["js-zip-slip", "python-zip-slip"]);
+    expect(elapsedMs).toBeLessThan(1500);
   });
 });

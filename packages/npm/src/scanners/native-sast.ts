@@ -16,7 +16,12 @@ import {
 } from "./noise.js";
 import { SHARED_RULES, type SharedRuleDef } from "./shared-rules.generated.js";
 import type { Confidence, Finding, ScanResult, Severity } from "./types.js";
-import { scanZipSlip } from "./zip-slip.js";
+import {
+  ZIP_SLIP_RULE_IDS,
+  type ZipSlipFileState,
+  createZipSlipFileState,
+  refineZipSlipFinding,
+} from "./zip-slip.js";
 
 const SKIP_DIRS = new Set([
   "node_modules", ".git", "dist", "build", ".next", "coverage", "vendor",
@@ -587,7 +592,7 @@ const CONFIG_LANGUAGES = new Set(["spring-config", "html", "vue", "sql"]);
 // older copy of a rule with the same id (java-xxe, spring-csrf-disabled…), the shared version wins.
 const SHARED_DEFAULT_RULES = sharedRules(
   "cookies", "pii", "prototype-pollution", "header-injection", "vibe", "java", "rust", "go",
-  "migrations", "tls", "open-redirect", "ios-swift",
+  "migrations", "tls", "open-redirect", "zip-slip", "ios-swift",
 );
 const SHARED_IDS = new Set(SHARED_DEFAULT_RULES.map((r) => r.id));
 const DEFAULT_RULES: Rule[] = [...RULES.filter((r) => !SHARED_IDS.has(r.id)), ...SHARED_DEFAULT_RULES];
@@ -723,42 +728,7 @@ export async function runNativeSast(
     // wrote: eval, innerHTML and regex matches there are the library's. Only rules that can't be
     // silenced (leaked keys) still run there.
     const generated = context === "generated";
-    if (options.rules === undefined && !generated) {
-      const zipSlipMatches = scanZipSlip(content, lang, {
-        filePath: file,
-        scanRoot: isDir ? target : dirname(target),
-        csprojCache,
-      });
-      for (const match of zipSlipMatches) {
-        const marker = markers[match.line - 1];
-        let description = `Language: ${lang}`;
-        if (marker && markerCovers(marker, match.ruleId)) {
-          if (marker.reason) {
-            (result.suppressed ??= []).push({
-              ruleId: match.ruleId,
-              file: rel,
-              line: match.line,
-              reason: marker.reason,
-            });
-            continue;
-          }
-          description += IGNORE_HINT(match.ruleId);
-        }
-        const finding: Finding = {
-          title: match.title,
-          severity: context ? downgrade(match.severity) : match.severity,
-          tool,
-          file: rel,
-          line: match.line,
-          ruleId: match.ruleId,
-          description,
-          confidence: match.confidence,
-          fix: match.fix,
-        };
-        if (context) finding.context = context;
-        result.findings.push(finding);
-      }
-    }
+    let zipSlipState: ZipSlipFileState | undefined;
     for (const rule of rules) {
       if (generated && rule.inlineIgnore !== false) continue;
       if (rule.languages ? !rule.languages.includes(lang) : CONFIG_LANGUAGES.has(lang)) continue;
@@ -786,6 +756,20 @@ export async function runNativeSast(
       }
 
       for (const lineNumber of [...matchedLines].sort((a, b) => a - b)) {
+        let baseSeverity = rule.severity;
+        let baseConfidence: Confidence = rule.confidence ?? "medium";
+        if (ZIP_SLIP_RULE_IDS.has(rule.id)) {
+          zipSlipState ??= createZipSlipFileState(lang, content);
+          const refined = refineZipSlipFinding(rule.id, lineNumber, lang, content, {
+            filePath: file,
+            scanRoot: isDir ? target : dirname(target),
+            csprojCache,
+            state: zipSlipState,
+          });
+          if (refined === null) continue;
+          baseSeverity = refined;
+          baseConfidence = refined === "high" ? "high" : "medium";
+        }
         const marker = markers[lineNumber - 1];
         let description = `Language: ${lang}`;
         if (marker && rule.inlineIgnore !== false && markerCovers(marker, rule.id)) {
@@ -802,13 +786,13 @@ export async function runNativeSast(
         }
         const finding: Finding = {
           title: rule.title,
-          severity: context ? downgrade(rule.severity) : rule.severity,
+          severity: context ? downgrade(baseSeverity) : baseSeverity,
           tool,
           file: rel,
           line: lineNumber,
           ruleId: rule.id,
           description,
-          confidence: rule.confidence ?? "medium",
+          confidence: baseConfidence,
         };
         if (rule.guardedBy?.test(content)) {
           finding.confidence = "low";
