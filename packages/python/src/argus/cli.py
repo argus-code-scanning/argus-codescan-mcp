@@ -37,7 +37,14 @@ from pathlib import Path
 
 from argus.models import AggregatedReport, ScanResult
 from argus.policy import DataPolicy
-from argus.utils import format_markdown_report, is_tool_available, refresh_report_summary
+from argus.utils import (
+    completion_line,
+    format_markdown_report,
+    hidden_by_severity,
+    hidden_findings_note,
+    is_tool_available,
+    refresh_report_summary,
+)
 
 _CLASSIFICATIONS = {"pii", "phi", "pci", "confidential", "public", "unset"}
 
@@ -503,6 +510,7 @@ _SEV_COLORS = {
 }
 _RESET = "\033[0m"
 _BOLD = "\033[1m"
+_DIM = "\033[2m"
 
 
 def _supports_color() -> bool:
@@ -521,7 +529,10 @@ def _print_table(report_dict: dict) -> None:
     target = report_dict.get("target", "")
 
     print(f"\n{_BOLD}Target:{_RESET} {target}")
-    print(f"{_BOLD}Total findings:{_RESET} {summary.get('total_findings', 0)}\n")
+    print(f"{_BOLD}Total findings:{_RESET} {summary.get('total_findings', 0)}")
+    if summary.get("hidden_note"):
+        print(f"{_DIM}{summary['hidden_note']}{_RESET}")
+    print()
 
     # Severity summary bar
     sev_parts = []
@@ -706,6 +717,10 @@ def _emit(
     by_severity = _filter_severity(report_dict, min_sev)
     filtered = _filter_classification(by_severity, classification)
     refresh_report_summary(filtered)
+    hidden = hidden_by_severity(report_dict, min_sev)
+    if hidden:
+        filtered["summary"]["hidden_by_severity"] = hidden
+        filtered["summary"]["hidden_note"] = hidden_findings_note(hidden, min_sev)
 
     # Redaction happens here, at the output boundary: fail-on above still sees the raw report.
     policy_data = data_policy or DataPolicy()
@@ -1064,9 +1079,8 @@ async def _run_scan(args: argparse.Namespace) -> int:
             report_dict = report_from_new_findings_only(report_dict, baseline_data)
             fail_on = fail_on if fail_on != "never" else "low"
 
-    total = sum(len(r.get("findings", [])) for r in report_dict.get("results", []))
     unavailable = report_dict["summary"]["tools_unavailable"]
-    print(f"Scan complete. {total} finding(s) found.", file=sys.stderr)
+    print(completion_line("Scan", report_dict, min_sev), file=sys.stderr)
     if unavailable:
         print(f"Tools not installed (skipped): {', '.join(unavailable)}", file=sys.stderr)
         print("  Run 'argus tools' to see install instructions.", file=sys.stderr)
@@ -1235,9 +1249,8 @@ async def _run_review(args: argparse.Namespace) -> int:
             report_dict = report_from_new_findings_only(report_dict, baseline_data)
             fail_on = fail_on if fail_on != "never" else "low"
 
-    total = sum(len(r.get("findings", [])) for r in report_dict.get("results", []))
     unavailable = report_dict["summary"]["tools_unavailable"]
-    print(f"Review complete. {total} finding(s) found.", file=sys.stderr)
+    print(completion_line("Review", report_dict, min_sev), file=sys.stderr)
     if unavailable:
         print(f"Tools not installed (skipped): {', '.join(unavailable)}", file=sys.stderr)
         print("  Run 'argus tools' to see install instructions.", file=sys.stderr)
