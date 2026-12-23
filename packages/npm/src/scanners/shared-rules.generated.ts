@@ -2184,6 +2184,79 @@ export const SHARED_RULES: SharedRuleDef[] = [
     "paths": ""
   },
   {
+    "id": "python-zip-slip",
+    "pack": "zip-slip",
+    "title": "Unsafe archive extraction (Zip Slip)",
+    "severity": "moderate",
+    "source": "\\.\\s*(?:extractall|extract)\\s*\\((?![^)\\n]*\\bfilter\\s*=\\s*(?:['\"](?:data|tar)['\"]|(?:tarfile\\.)?(?:data_filter|tar_filter)\\b))|\\b(?:shutil\\s*\\.\\s*)?unpack_archive\\s*\\(",
+    "flags": "",
+    "languages": [
+      "python"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Validate every archive member path resolves inside the destination directory before extracting (for tarfile, pass filter='data' on Python 3.12+ or check os.path.realpath(dest_path).startswith(os.path.realpath(dest) + os.sep) and reject symlinks).",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "js-zip-slip",
+    "pack": "zip-slip",
+    "title": "Unsafe archive extraction (Zip Slip)",
+    "severity": "moderate",
+    "source": "\\.\\s*(?:extractAllTo|extractAllToAsync|extractEntryTo)\\s*\\(|\\bunzipper\\s*\\.\\s*Extract\\s*\\(|(?<!\\.)\\bExtract\\s*\\(|\\btar\\s*\\.\\s*(?:x|extract)\\s*\\([\\s\\S]{0,300}?\\bpreservePaths\\s*:\\s*true\\b",
+    "flags": "",
+    "languages": [
+      "javascript",
+      "typescript"
+    ],
+    "multiline": true,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Resolve each archive entry against the destination directory and verify path.resolve(dest, entryName).startsWith(path.resolve(dest) + path.sep) before writing to disk.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "php-zip-slip",
+    "pack": "zip-slip",
+    "title": "Unsafe archive extraction (Zip Slip)",
+    "severity": "moderate",
+    "source": "->\\s*extractTo\\s*\\(",
+    "flags": "i",
+    "languages": [
+      "php"
+    ],
+    "multiline": false,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Validate each archive entry name before extracting: reject '..' and absolute paths, resolve the target path with realpath(), and verify it starts with realpath($dest) . DIRECTORY_SEPARATOR before writing.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
+    "id": "csharp-zip-slip",
+    "pack": "zip-slip",
+    "title": "Unsafe archive extraction (Zip Slip)",
+    "severity": "moderate",
+    "source": "\\.\\s*ExtractToFile\\s*\\(|\\bZipFile\\s*\\.\\s*ExtractToDirectory\\s*\\(",
+    "flags": "",
+    "languages": [
+      "csharp"
+    ],
+    "multiline": false,
+    "confidence": "medium",
+    "classification": "unset",
+    "fixGuidance": "Canonicalize the target path with Path.GetFullPath(Path.Combine(dest, entry.FullName)) and verify it starts with Path.GetFullPath(dest) + Path.DirectorySeparatorChar before extracting, or use ZipFile.ExtractToDirectory on .NET 8+.",
+    "guardedBy": "",
+    "inlineIgnore": true,
+    "paths": ""
+  },
+  {
     "id": "ios-keychain-always-accessible",
     "pack": "ios-swift",
     "title": "iOS Keychain item uses always-accessible protection",
