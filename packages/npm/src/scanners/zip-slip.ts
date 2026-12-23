@@ -1,0 +1,693 @@
+/**
+ * Post-processor for the bundled `zip-slip.yaml` rules (synced via `sync-shared-rules.mjs`).
+ *
+ * Refines candidate YAML matches using the checks a single regex cannot express:
+ * 1. Code-only verification (ignoring comments, strings, JS regexes, C# raw strings).
+ * 2. Safe forms / FP filters (multiline Python `filter=`, `extraction_filter`, non-archive
+ *    `.extract()`, chained `tarfile.open().extractall()`, destructured JS `Extract()`,
+ *    `tar.x` `preservePaths: true` in code, C# `.csproj` TFM for .NET 8+, `Path.GetFileName`).
+ * 3. Same-block path guard suppression (isolated per function/method/block).
+ * 4. Request / upload severity escalation (`"high"` vs `"moderate"`).
+ */
+
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+
+export type ZipSlipRuleId = "python-zip-slip" | "js-zip-slip" | "php-zip-slip" | "csharp-zip-slip";
+export const ZIP_SLIP_RULE_IDS: ReadonlySet<string> = new Set<ZipSlipRuleId>([
+  "python-zip-slip", "js-zip-slip", "php-zip-slip", "csharp-zip-slip",
+]);
+
+export interface ZipSlipRefineOptions {
+  filePath?: string;
+  scanRoot?: string;
+  csprojCache?: Map<string, boolean>;
+  state?: ZipSlipFileState;
+}
+
+const MAX_CALL_CHARS = 600;
+const MAX_CALL_NEWLINES = 15;
+
+// --- Patterns -------------------------------------------------------------------------------
+
+const JS_UPLOAD = /\b(?:(?:req|request)\.(?:files?|body|query|params)|ctx\.request\.files|formData\.get|multipart|multer|busboy|formidable|Multer|NextRequest)\b|@\s*(?:UploadedFiles?|Post)\b|\.formData\s*\(|\(\s*(?:req|request)(?:\s*:[^,)\n]{1,60})?\s*,\s*(?:res|response)\b|\b(?:app|router)\.(?:post|put)\s*\(|\b(?:upload(?:ed)?(?:_?(?:file|archive|zip|tar|path|buf|buffer|data))?|req(?:uest)?_?(?:file|body|data|upload|archive)|user_?(?:file|archive|zip|tar|upload)|client_?(?:file|archive|zip|tar))\b/i;
+const UPLOAD_CUES: Record<string, [RegExp, RegExp | null]> = {
+  python: [/\b(?:request\.(?:files|FILES|data|body|stream|get_data|form|args|json)|req\.files|UploadFile|UploadedFile|InMemoryUploadedFile|FileStorage)\b|@\s*(?:(?:app|router|bp)\.(?:route|post|put)|api_view)\b|\b(?:upload(?:ed)?(?:_?(?:file|archive|zip|tar|path|data|stream))?|req(?:uest)?_?(?:file|body|data|upload|archive)|user_?(?:file|archive|zip|tar|upload)|client_?(?:file|archive|zip|tar))\b/i, null],
+  javascript: [JS_UPLOAD, /multipart\/form-data/i],
+  typescript: [JS_UPLOAD, /multipart\/form-data/i],
+  php: [/\$_(?:FILES|POST|GET|REQUEST)\b|\$request\s*->\s*file\s*\(|\brequest\s*\(\s*\)\s*->\s*file\s*\(|\b(?:getUploadedFiles|UploadedFile|move_uploaded_file)\b|\$(?:upload(?:ed)?(?:_?(?:file|archive|zip|tar|path))?|user_?(?:file|archive|zip|tar|upload)|req(?:uest)?_?(?:file|upload|archive))\b/i, /php:\/\/input/i],
+  csharp: [/\b(?:IFormFileCollection|IFormFile|Request\.Form\.Files|HttpContext\.Request|Request\.Body|MultipartFormDataContent|HttpPostedFileBase)\b|\[\s*(?:HttpPost|HttpPut|FromForm)\b|\.OpenReadStream\s*\(\s*\)|\b(?:upload(?:ed)?(?:_?(?:file|archive|zip|stream|path))?|user_?(?:file|archive|zip|upload)|req(?:uest)?_?(?:file|archive|zip|stream))\b/i, null],
+};
+
+const JS_GUARD: [RegExp, RegExp] = [/\bpath\s*\.\s*resolve\s*\(|\b(?:fs\s*\.\s*(?:promises\s*\.\s*)?|fsp\s*\.\s*)realpath(?:Sync)?\s*\(|(?<![.\w$])(?:resolve|realpathSync|realpath)\s*\(/, /\.startsWith\s*\(/];
+const GUARD_PAIRS: Record<string, [RegExp, RegExp]> = {
+  python: [/\bos\s*\.\s*path\s*\.\s*(?:realpath|abspath)\s*\(|(?<![.\w])(?:realpath|abspath)\s*\(|\.resolve\s*\(/, /\.startswith\s*\(|\.is_relative_to\s*\(|\b(?:os\s*\.\s*path\s*\.\s*)?commonpath\s*\(/],
+  javascript: JS_GUARD,
+  typescript: JS_GUARD,
+  php: [/(?<![>:\w\\])\\?realpath\s*\(/i, /(?<![>:\w\\])\\?(?:str_starts_with|strpos|strncmp|substr)\s*\(/i],
+  csharp: [/\bPath\s*\.\s*GetFullPath\s*\(/, /\.StartsWith\s*\(/],
+};
+
+const PY_TAR_OPEN = /\b(?:tarfile\s*\.\s*(?:open|TarFile)|TarFile)\s*\(/g;
+const PY_ZIP_OPEN = /\b(?:zipfile\s*\.\s*ZipFile|ZipFile)\s*\(/g;
+const PY_TAR_OPEN_T = /\b(?:tarfile\s*\.\s*(?:open|TarFile)|TarFile)\s*\(/;
+const PY_ZIP_OPEN_T = /\b(?:zipfile\s*\.\s*ZipFile|ZipFile)\s*\(/;
+const PY_ASSIGN_TAR = /\b([A-Za-z_]\w*)\s*(?<![!=<>])=(?!=)\s*(?:tarfile\s*\.\s*(?:open|TarFile)|TarFile)\s*\(/g;
+const PY_ASSIGN_ZIP = /\b([A-Za-z_]\w*)\s*(?<![!=<>])=(?!=)\s*(?:zipfile\s*\.\s*ZipFile|ZipFile)\s*\(/g;
+const PY_DOT_EXTRACT = /\.\s*(extractall|extract)\s*\(/g;
+const PY_UNPACK = /\b(?:shutil\s*\.\s*)?unpack_archive\s*\(/g;
+const PY_FILTER_ATTR = /^\s*(?:tarfile\s*\.\s*)?([A-Za-z_]\w*)\s*\.\s*extraction_filter\s*(?<![!=<>])=(?!=)\s*([^\n#;]+)/gm;
+const PY_TOP_ARCHIVE = /\.(?:extractall|extract)\s*\(|\bunpack_archive\s*\(/;
+const PY_TAR_NAMES = new Set(["tar", "tf", "tarf", "tar_file", "tarfile_obj", "tarball", "archive", "arc", "pkg_tar"]);
+const PY_ZIP_NAMES = new Set(["zf", "zipf", "zip_file", "zip_ref", "zipfile_obj", "archive", "arc", "pkg_zip"]);
+const PY_NON_ARCHIVE = new Set(["str", "soup", "tag", "bs", "re", "regex", "pattern", "df", "series"]);
+const PY_UNSAFE_FILTERS = new Set(['"fully_trusted"', "'fully_trusted'", 'b"fully_trusted"', "b'fully_trusted'", "tarfile.fully_trusted_filter", "fully_trusted_filter", "None"]);
+
+const JS_ADMZIP = /\.\s*(?:extractAllTo|extractAllToAsync|extractEntryTo)\s*\(/g;
+const JS_UNZIPPER = /\bunzipper\s*\.\s*Extract\s*\(/g;
+const JS_DESTRUCTURED = /(?<!\.)\bExtract\s*\(/g;
+const JS_TAR = /\btar\s*\.\s*(?:x|extract)\s*\(/g;
+const JS_PRESERVE = /\bpreservePaths\s*:\s*true\b/;
+const PHP_EXTRACT_TO = /->\s*extractTo\s*\(/gi;
+const CS_EXTRACT_FILE = /\.\s*ExtractToFile\s*\(/g;
+const CS_EXTRACT_DIR = /\bZipFile\s*\.\s*ExtractToDirectory\s*\(/g;
+const CS_EXTRACT_DIR_T = /\bZipFile\s*\.\s*ExtractToDirectory\s*\(/;
+const CS_FULLNAME = /\b[A-Za-z_]\w*\s*\.\s*FullName\b/;
+const CS_GETFILENAME = /\bPath\s*\.\s*GetFileName\s*\(/;
+const CS_STR_LIT = /^@?"[^"]*"$/;
+const CS_VAR_ASSIGN = /(?:\b(?:var|string|readonly\s+string)\s+)?([A-Za-z_]\w*)\s*(?<![!=<>])=(?![=>])\s*([^;\n]+)/g;
+const TFM_TAG = /<TargetFrameworks?\b[^>]*>([^<]+)<\/TargetFrameworks?>/gi;
+const DOTNET_MODERN = /^net(\d+)\.(\d+)(?:-.*)?$/i;
+const DOTNET_LEGACY = /^(?:net[1-4]\d{1,2}|netcoreapp\d+(?:\.\d+)*)(?:-.*)?$/i;
+const XML_COMMENT = /<!--[\s\S]*?-->/g;
+const CONTAINER_KW = /(?:^|[\s\])=])(?:class|interface|struct|record|namespace|enum|module|trait)\b/;
+const CONTROL_KW = /^(?:if|else\s+if|else|for(?:\s+await)?|foreach|while|do|try|catch|finally|switch|using|lock|fixed|unsafe|checked|unchecked)\b/;
+const CALLBACK_CALL = /\.(?:forEach|map|flatMap|filter|reduce|each|on|once|then|pipe|open|readEntry)\s*\(/;
+const FUNC_START = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\b/;
+const JS_REGEX_KW = new Set(["return", "case", "throw", "typeof", "void", "delete", "in", "instanceof", "of", "new", "yield", "await", "else", "do"]);
+const JS_REGEX_CHARS = new Set("=(,[{!&|?:;~+-*%^<>");
+const BRACE_TOP_ARCHIVE = /(?:\.\s*(?:extractAllTo|extractAllToAsync|extractEntryTo|ExtractToFile)\s*\(|->\s*extractTo\s*\(|\bZipFile\s*\.\s*ExtractToDirectory\s*\(|\bunzipper\s*\.\s*Extract\s*\(|\btar\s*\.\s*(?:x|extract)\s*\()/i;
+
+// --- Lexical utilities ----------------------------------------------------------------------
+
+const buildLineStarts = (t: string): number[] => {
+  const s = [0];
+  for (let i = 0; i < t.length; i++) if (t[i] === "\n") s.push(i + 1);
+  return s;
+};
+
+const offsetToLine = (starts: number[], off: number): number => {
+  let lo = 0, hi = starts.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (starts[mid] <= off) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return Math.max(1, lo);
+};
+
+const lineBounds = (t: string, starts: number[], ln: number): [number, number] => {
+  if (ln < 1 || ln > starts.length) return [0, 0];
+  const s = starts[ln - 1];
+  const e = ln < starts.length ? starts[ln] - 1 : t.length;
+  return [s, Math.max(s, e)];
+};
+
+const mask = (c: string[], s: number, e: number): void => {
+  for (let i = s; i < Math.min(e, c.length); i++) if (c[i] !== "\n") c[i] = " ";
+};
+
+const mentionsAny = (expr: string, names: Set<string>): boolean => {
+  for (const v of names) if (new RegExp(`\\b${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(expr)) return true;
+  return false;
+};
+
+const hasGuard = (code: string, lang: string): boolean => {
+  const p = GUARD_PAIRS[lang];
+  return Boolean(p && p[0].test(code) && p[1].test(code));
+};
+
+const isUpload = (lang: string, callCode: string, codeBlock: string, rawBlock = ""): boolean => {
+  const [cue, rawCue] = UPLOAD_CUES[lang];
+  return cue.test(`${callCode}\n${codeBlock}`) || Boolean(rawCue && rawBlock && rawCue.test(rawBlock));
+};
+
+const prevParagraph = (lines: string[], start: number): [number, number] | null => {
+  let end = start - 1;
+  while (end >= 0 && !lines[end].trim()) end--;
+  if (end < 0) return null;
+  let ps = end;
+  while (ps > 0 && lines[ps - 1].trim()) ps--;
+  return [ps, end + 1];
+};
+
+function balancedParens(clean: string, code: string, open: number): [string, string, number] {
+  const limit = Math.min(code.length, open + MAX_CALL_CHARS);
+  let depth = 0, nl = 0, i = open;
+  while (i < limit) {
+    const ch = code[i];
+    if (ch === "\n" && ++nl > MAX_CALL_NEWLINES) break;
+    if (ch === "(") depth++;
+    else if (ch === ")" && --depth === 0) return [clean.slice(open + 1, i), code.slice(open + 1, i), i];
+    i++;
+  }
+  return [clean.slice(open + 1, i), code.slice(open + 1, i), i];
+}
+
+function splitArgs(argsText: string, codeArgs: string): string[] {
+  const parts: string[] = [];
+  let start = 0, depth = 0;
+  for (let i = 0; i < codeArgs.length; i++) {
+    const ch = codeArgs[i];
+    if ("([{".includes(ch)) depth++;
+    else if (")]}".includes(ch)) depth = Math.max(0, depth - 1);
+    else if (ch === "," && depth === 0) { parts.push(argsText.slice(start, i).trim()); start = i + 1; }
+  }
+  const tail = argsText.slice(start).trim();
+  if (tail || parts.length) parts.push(tail);
+  return parts;
+}
+
+function preprocessPython(content: string): { clean: string; codeOnly: string } {
+  const clean = Array.from(content), code = Array.from(content);
+  const n = content.length;
+  let i = 0;
+  while (i < n) {
+    const ch = content[i];
+    if (ch === "#") {
+      const end = content.indexOf("\n", i);
+      const stop = end === -1 ? n : end;
+      mask(clean, i, stop); mask(code, i, stop); i = stop; continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const triple = content.slice(i, i + 3) === ch.repeat(3);
+      const quote = triple ? ch.repeat(3) : ch;
+      const start = i;
+      i += quote.length;
+      while (i < n) {
+        if (content[i] === "\\") { i += 2; continue; }
+        if (triple && content.slice(i, i + 3) === quote) { i += 3; break; }
+        if (!triple && (content[i] === ch || content[i] === "\n")) { if (content[i] === ch) i++; break; }
+        i++;
+      }
+      mask(code, start, i);
+      if (triple) {
+        let j = start - 1, k = i;
+        while (j >= 0 && (content[j] === " " || content[j] === "\t")) j--;
+        while (k < n && (content[k] === " " || content[k] === "\t" || content[k] === "\r")) k++;
+        if ((j < 0 || content[j] === "\n") && (k >= n || content[k] === "\n" || content[k] === "#")) {
+          mask(clean, start, i);
+        }
+      }
+      continue;
+    }
+    i++;
+  }
+  return { clean: clean.join(""), codeOnly: code.join("") };
+}
+
+function canStartJsRegex(out: string[], pos: number): boolean {
+  let j = pos - 1;
+  while (j >= 0 && " \t\r\n".includes(out[j])) j--;
+  if (j < 0 || JS_REGEX_CHARS.has(out[j])) return true;
+  if (/[A-Za-z0-9_$]/.test(out[j])) {
+    const end = j + 1;
+    while (j >= 0 && /[A-Za-z0-9_$]/.test(out[j])) j--;
+    return JS_REGEX_KW.has(out.slice(j + 1, end).join(""));
+  }
+  return false;
+}
+
+function scanJsTemplate(content: string, start: number, code: string[], stack: Array<[string, number]>): number {
+  const n = content.length;
+  let i = start + 1;
+  while (i < n) {
+    if (content[i] === "\\") { i += 2; continue; }
+    if (content.slice(i, i + 2) === "${") { mask(code, start, i + 2); stack.push(["tpl", -1]); return i + 2; }
+    if (content[i] === "`") { mask(code, start, i + 1); return i + 1; }
+    i++;
+  }
+  mask(code, start, n);
+  return n;
+}
+
+function preprocessBrace(content: string, lang: string): { clean: string; codeOnly: string; pairs: Array<[number, number]> } {
+  const isPhp = lang === "php", isJs = lang === "javascript" || lang === "typescript", isCs = lang === "csharp";
+  const clean = Array.from(content), code = Array.from(content);
+  const pairs: Array<[number, number]> = [], stack: Array<[string, number]> = [];
+  const n = content.length;
+  let i = 0;
+  while (i < n) {
+    const ch = content[i], nxt = i + 1 < n ? content[i + 1] : "";
+    if (ch === "/" && nxt === "*") {
+      const idx = content.indexOf("*/", i + 2), end = idx === -1 ? n : idx + 2;
+      mask(clean, i, end); mask(code, i, end); i = end; continue;
+    }
+    if ((ch === "/" && nxt === "/") || (isPhp && ch === "#" && nxt !== "[")) {
+      const idx = content.indexOf("\n", i), end = idx === -1 ? n : idx;
+      mask(clean, i, end); mask(code, i, end); i = end; continue;
+    }
+    if (isJs && ch === "/" && nxt !== "/" && nxt !== "*" && canStartJsRegex(clean, i)) {
+      let s = i + 1, inCls = false, closed = false;
+      while (s < n && content[s] !== "\n" && content[s] !== "\r") {
+        if (content[s] === "\\") { if (s + 1 < n && (content[s + 1] === "\n" || content[s + 1] === "\r")) break; s += 2; continue; }
+        if (content[s] === "[") inCls = true;
+        else if (content[s] === "]") inCls = false;
+        else if (content[s] === "/" && !inCls) { s++; while (s < n && /[A-Za-z]/.test(content[s])) s++; closed = true; break; }
+        s++;
+      }
+      if (closed) { mask(code, i, s); i = s; continue; }
+    }
+    if (isCs && (ch === '"' || ch === "$")) {
+      let p = i;
+      while (p < n && content[p] === "$") p++;
+      const q = p;
+      while (p < n && content[p] === '"') p++;
+      if (p - q >= 3) {
+        const idx = content.indexOf('"'.repeat(p - q), p), end = idx === -1 ? n : idx + (p - q);
+        mask(code, i, end); i = end; continue;
+      }
+    }
+    if (isCs && ((ch === "@" && nxt === '"') || ((ch === "@" || ch === "$") && (nxt === "@" || nxt === "$") && ch !== nxt && content[i + 2] === '"'))) {
+      const start = i;
+      i += ch === "@" && nxt === '"' ? 2 : 3;
+      while (i < n) {
+        if (content[i] === '"') { if (content[i + 1] === '"') { i += 2; continue; } i++; break; }
+        i++;
+      }
+      mask(code, start, i); continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const start = i++;
+      while (i < n) {
+        if (content[i] === "\\") { i += 2; continue; }
+        if (content[i] === ch) { i++; break; }
+        if (content[i] === "\n" && !isPhp) break;
+        i++;
+      }
+      mask(code, start, i); continue;
+    }
+    if (isJs && ch === "`") { i = scanJsTemplate(content, i, code, stack); continue; }
+    if (ch === "{") stack.push(["code", i]);
+    else if (ch === "}" && stack.length) {
+      const [kind, openIdx] = stack.pop()!;
+      if (kind === "code") pairs.push([openIdx, i]);
+      else { i = scanJsTemplate(content, i, code, stack); continue; }
+    }
+    i++;
+  }
+  pairs.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  return { clean: clean.join(""), codeOnly: code.join(""), pairs };
+}
+
+// --- Enclosing block extraction -------------------------------------------------------------
+
+function indentOf(line: string): number {
+  let c = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === " ") c++;
+    else if (line[i] === "\t") c += 4 - (c % 4);
+    else break;
+  }
+  return c;
+}
+
+function precedingDecorators(lines: string[], defIdx: number, ind: number): number {
+  let start = defIdx, probe = defIdx - 1, deco = 0;
+  while (probe >= 0 && deco < 5) {
+    const ps = lines[probe].trimStart();
+    if (!ps) break;
+    const pInd = indentOf(lines[probe]);
+    if (pInd === ind && ps.startsWith("@")) { start = probe--; deco++; continue; }
+    if (pInd > ind || (pInd === ind && ps.startsWith(")"))) {
+      let found: number | null = null;
+      for (let k = probe - 1; k >= Math.max(0, probe - 5); k--) {
+        const sk = lines[k].trimStart();
+        if (!sk) break;
+        const kInd = indentOf(lines[k]);
+        if (kInd === ind) { found = sk.startsWith("@") ? k : null; break; }
+        if (kInd < ind) break;
+      }
+      if (found !== null) { start = found; probe = found - 1; deco++; continue; }
+    }
+    break;
+  }
+  return start;
+}
+
+function pyBlock(lines: string[], lineNo: number): [number, number] {
+  const total = lines.length, idx = Math.max(0, Math.min(lineNo - 1, total - 1));
+  let minInd = indentOf(lines[idx]);
+  for (let up = idx - 1; up >= 0; up--) {
+    const s = lines[up].trimStart();
+    if (!s) continue;
+    const ind = indentOf(lines[up]);
+    if (ind < minInd) {
+      if (s.startsWith("def ") || s.startsWith("async def ")) {
+        const start = precedingDecorators(lines, up, ind);
+        let end = up + 1;
+        while (end < total && (!lines[end].trimStart() || indentOf(lines[end]) > ind)) end++;
+        return [start, end];
+      }
+      if (s.startsWith("class ")) break;
+      minInd = ind;
+    }
+  }
+  if (indentOf(lines[idx]) > 0) {
+    let header = idx;
+    for (let up = idx - 1; up >= 0; up--) {
+      const s = lines[up].trimStart();
+      if (s && indentOf(lines[up]) === 0) {
+        if (!s.startsWith("def ") && !s.startsWith("async def ") && !s.startsWith("class ")) header = up;
+        break;
+      }
+    }
+    let start = header;
+    while (start > 0) {
+      const ps = lines[start - 1].trimStart();
+      if (!ps || indentOf(lines[start - 1]) !== 0 || ps.startsWith("def ") || ps.startsWith("async def ") || ps.startsWith("class ") || PY_TOP_ARCHIVE.test(ps)) break;
+      start--;
+    }
+    let end = header + 1;
+    while (end < total) {
+      const es = lines[end].trimStart();
+      if (es && indentOf(lines[end]) === 0) {
+        if (es.startsWith("elif ") || es.startsWith("else:") || es.startsWith("except") || es.startsWith("finally:")) { end++; continue; }
+        break;
+      }
+      end++;
+    }
+    return [start, end];
+  }
+  let start = idx, end = idx + 1;
+  while (start > 0) {
+    const ps = lines[start - 1].trimStart();
+    if (!ps || indentOf(lines[start - 1]) !== 0 || ps.startsWith("def ") || ps.startsWith("async def ") || ps.startsWith("class ")) break;
+    start--;
+  }
+  while (end < total && lines[end].trimStart() && !/^(?:def |async def |class )/.test(lines[end].trimStart())) end++;
+  const prev = prevParagraph(lines, start);
+  if (prev) {
+    const para = lines.slice(prev[0], prev[1]), text = para.join("\n");
+    if (para.every((l) => indentOf(l) === 0 && !/^(?:def |async def |class )/.test(l.trimStart())) && !PY_TOP_ARCHIVE.test(text) && !hasGuard(text, "python")) {
+      start = prev[0];
+    }
+  }
+  return [start, end];
+}
+
+function headerSpan(clean: string, openBrace: number, win = 300): [number, string] {
+  const ws = Math.max(0, openBrace - win), hdr = clean.slice(ws, openBrace);
+  const cut = Math.max(hdr.lastIndexOf(";"), hdr.lastIndexOf("{"), hdr.lastIndexOf("}"));
+  return cut !== -1 ? [ws + cut + 1, hdr.slice(cut + 1).trim()] : [ws, hdr.trim()];
+}
+
+const isContainer = (clean: string, o: number): boolean => {
+  const [, hdr] = headerSpan(clean, o);
+  return CONTAINER_KW.test(hdr.split("(", 1)[0]) || hdr.endsWith("=") || /(?:^|\s)(?:return|export\s+default)\s*$/.test(hdr);
+};
+
+const walkOut = (clean: string, o: number): boolean => {
+  const [, hdr] = headerSpan(clean, o);
+  return !hdr || CONTROL_KW.test(hdr) || (CALLBACK_CALL.test(hdr) && !FUNC_START.test(hdr));
+};
+
+function braceBlock(st: ZipSlipFileState, pos: number): [string, string] {
+  const enc = st.pairs.filter(([o, c]) => o < pos && pos < c).sort((a, b) => b[0] - a[0]);
+  let chosen: [number, number] | null = null;
+  for (const p of enc) {
+    if (isContainer(st.clean, p[0])) break;
+    chosen = p;
+    if (!walkOut(st.clean, p[0])) break;
+  }
+  if (chosen) {
+    const [charStart] = headerSpan(st.clean, chosen[0], 250);
+    let sLn = offsetToLine(st.starts, charStart) - 1;
+    const oLn = offsetToLine(st.starts, chosen[0]) - 1, eLn = offsetToLine(st.starts, chosen[1]);
+    while (sLn < oLn && !st.lines[sLn].trim()) sLn++;
+    const attr = st.language === "csharp" ? "[" : st.language === "php" ? "#[" : "@";
+    for (let added = 0; sLn > 0 && added < 5; added++) {
+      const s = st.lines[sLn - 1].trimStart();
+      if (!s || !s.startsWith(attr)) break;
+      sLn--;
+    }
+    return [st.lines.slice(sLn, eLn).join("\n"), st.codeLines.slice(sLn, eLn).join("\n")];
+  }
+  const mc = [...st.lines], mCode = [...st.codeLines];
+  for (const [o, c] of st.pairs) {
+    if (st.pairs.some(([o2, c2]) => o2 < o && c < c2)) continue;
+    for (let ln = offsetToLine(st.starts, o) - 1; ln < offsetToLine(st.starts, c); ln++) mc[ln] = mCode[ln] = "";
+  }
+  const idx = offsetToLine(st.starts, pos) - 1;
+  let sLn = idx, eLn = idx + 1;
+  while (sLn > 0 && mc[sLn - 1].trim()) sLn--;
+  while (eLn < mc.length && mc[eLn].trim()) eLn++;
+  const prev = prevParagraph(mc, sLn);
+  if (prev) {
+    const paraCode = mCode.slice(prev[0], prev[1]).join("\n");
+    if (!BRACE_TOP_ARCHIVE.test(paraCode) && !hasGuard(paraCode, st.language)) sLn = prev[0];
+  }
+  return [mc.slice(sLn, eLn).join("\n"), mCode.slice(sLn, eLn).join("\n")];
+}
+
+// --- .NET TargetFramework inspection --------------------------------------------------------
+
+function csprojLegacy(text: string): boolean | null {
+  let found = false;
+  for (const m of text.replace(XML_COMMENT, "").matchAll(TFM_TAG)) {
+    for (const raw of m[1].split(";")) {
+      const tfm = raw.trim();
+      if (!tfm) continue;
+      found = true;
+      if (DOTNET_LEGACY.test(tfm)) return true;
+      const mod = DOTNET_MODERN.exec(tfm);
+      if (mod && Number.parseInt(mod[1], 10) < 8) return true;
+    }
+  }
+  return found ? false : null;
+}
+
+function isLegacyDotnet(filePath?: string, scanRoot?: string, cache?: Map<string, boolean>): boolean {
+  if (!filePath) return false;
+  let cur = dirname(resolve(filePath));
+  const root = scanRoot ? resolve(scanRoot) : cur, visited: string[] = [];
+  let result = false;
+  while (true) {
+    const hit = cache?.get(cur);
+    if (hit !== undefined) { result = hit; break; }
+    visited.push(cur);
+    let decided: boolean | null = null;
+    try {
+      for (const name of readdirSync(cur).filter((f) => f.endsWith(".csproj")).sort()) {
+        try {
+          const s = csprojLegacy(readFileSync(join(cur, name), "utf8"));
+          if (s === true) { decided = true; break; }
+          if (s === false && decided === null) decided = false;
+        } catch { /* unreadable csproj */ }
+      }
+    } catch { /* unreadable dir */ }
+    if (decided === null) {
+      try { decided = csprojLegacy(readFileSync(join(cur, "Directory.Build.props"), "utf8")); }
+      catch { decided = null; }
+    }
+    if (decided !== null) { result = decided; break; }
+    const parent = dirname(cur);
+    if (cur === root || parent === cur) break;
+    const rel = relative(root, cur);
+    if (rel.startsWith("..") || isAbsolute(rel)) break;
+    cur = parent;
+  }
+  if (cache) for (const d of visited) cache.set(d, result);
+  return result;
+}
+
+// --- State & refinement ---------------------------------------------------------------------
+
+export interface ZipSlipFileState {
+  language: string;
+  clean: string;
+  codeOnly: string;
+  lines: string[];
+  codeLines: string[];
+  starts: number[];
+  pairs: Array<[number, number]>;
+  pyTarVars: Set<string>;
+  pyZipVars: Set<string>;
+  pyHasTarfile: boolean;
+  pyHasZipfile: boolean;
+  pyHasShutilUnpack: boolean;
+  jsHasUnzipper: boolean;
+}
+
+export function createZipSlipFileState(language: string, content: string): ZipSlipFileState {
+  if (language === "python") {
+    const { clean, codeOnly } = preprocessPython(content);
+    const pyTarVars = new Set<string>(), pyZipVars = new Set<string>();
+    for (const m of codeOnly.matchAll(PY_ASSIGN_TAR)) pyTarVars.add(m[1]);
+    for (const m of codeOnly.matchAll(PY_ASSIGN_ZIP)) pyZipVars.add(m[1]);
+    for (const [re, target] of [[PY_TAR_OPEN, pyTarVars], [PY_ZIP_OPEN, pyZipVars]] as const) {
+      for (const m of codeOnly.matchAll(re)) {
+        const [, , close] = balancedParens(clean, codeOnly, (m.index ?? 0) + m[0].length - 1);
+        const asM = /^\s+as\s+([A-Za-z_]\w*)\b/.exec(codeOnly.slice(close + 1, close + 80));
+        if (asM) target.add(asM[1]);
+      }
+    }
+    return {
+      language, clean, codeOnly, lines: clean.split("\n"), codeLines: codeOnly.split("\n"),
+      starts: buildLineStarts(clean), pairs: [], pyTarVars, pyZipVars,
+      pyHasTarfile: /\b(?:tarfile|TarFile)\b/.test(codeOnly),
+      pyHasZipfile: /\b(?:zipfile|ZipFile)\b/.test(codeOnly),
+      pyHasShutilUnpack: /\bfrom\s+shutil\s+import\b[^\n]*\bunpack_archive\b/.test(codeOnly),
+      jsHasUnzipper: false,
+    };
+  }
+  const { clean, codeOnly, pairs } = preprocessBrace(content, language);
+  return {
+    language, clean, codeOnly, lines: clean.split("\n"), codeLines: codeOnly.split("\n"),
+    starts: buildLineStarts(clean), pairs, pyTarVars: new Set(), pyZipVars: new Set(),
+    pyHasTarfile: false, pyHasZipfile: false, pyHasShutilUnpack: false,
+    jsHasUnzipper: (language === "javascript" || language === "typescript") && /\bunzipper\b/.test(clean),
+  };
+}
+
+function pySafeFilter(argsText: string, codeArgs: string): boolean {
+  for (const arg of splitArgs(argsText, codeArgs)) {
+    const m = /^filter\s*=\s*([\s\S]+)$/.exec(arg);
+    if (m) { const val = m[1].trim(); return val.length > 0 && !PY_UNSAFE_FILTERS.has(val); }
+  }
+  return false;
+}
+
+function pyChainedKind(codeOnly: string, dotPos: number): [boolean, boolean, string] | null {
+  let i = dotPos - 1;
+  while (i >= 0 && " \t\r\n\\".includes(codeOnly[i])) i--;
+  if (i < 0 || codeOnly[i] !== ")") return null;
+  let depth = 0;
+  const limit = Math.max(0, i - MAX_CALL_CHARS);
+  while (i >= limit) {
+    if (codeOnly[i] === ")") depth++;
+    else if (codeOnly[i] === "(" && --depth === 0) {
+      const head = codeOnly.slice(Math.max(0, i - 40), i + 1);
+      if (PY_TAR_OPEN_T.test(head)) return [true, false, codeOnly.slice(Math.max(0, i - 40), dotPos)];
+      if (PY_ZIP_OPEN_T.test(head)) return [false, true, codeOnly.slice(Math.max(0, i - 40), dotPos)];
+      return null;
+    }
+    i--;
+  }
+  return null;
+}
+
+function refinePython(st: ZipSlipFileState, lineNo: number): "high" | "moderate" | null {
+  const [ls, le] = lineBounds(st.codeOnly, st.starts, lineNo);
+  const lineCode = st.codeOnly.slice(ls, le);
+  const [bStart, bEnd] = pyBlock(st.lines, lineNo);
+  const codeBlock = st.codeLines.slice(bStart, bEnd).join("\n");
+  if (hasGuard(codeBlock, "python")) return null;
+  const prefix = st.lines.slice(bStart, lineNo - 1).join("\n");
+  let found = false, isHigh = false;
+
+  for (const m of lineCode.matchAll(PY_DOT_EXTRACT)) {
+    const dot = ls + (m.index ?? 0), method = m[1];
+    const [argsT, codeA, close] = balancedParens(st.clean, st.codeOnly, dot + m[0].length - 1);
+    if (method === "extract" && !argsT.trim()) continue;
+    const chained = pyChainedKind(st.codeOnly, dot);
+    let isTar = false, isZip = false, recv: string | null = null, chainPrefix = "";
+    if (chained) [isTar, isZip, chainPrefix] = chained;
+    else {
+      const rm = /\b([A-Za-z_]\w*)\s*$/.exec(st.codeOnly.slice(Math.max(ls, dot - 64), dot));
+      if (!rm || PY_NON_ARCHIVE.has((recv = rm[1]))) continue;
+      isTar = st.pyTarVars.has(recv) || (method === "extract" ? PY_TAR_NAMES.has(recv) && !st.pyZipVars.has(recv) : PY_TAR_NAMES.has(recv) || (st.pyHasTarfile && !st.pyZipVars.has(recv)));
+      isZip = st.pyZipVars.has(recv) || (method === "extract" ? PY_ZIP_NAMES.has(recv) && !st.pyTarVars.has(recv) : PY_ZIP_NAMES.has(recv) || (st.pyHasZipfile && !st.pyTarVars.has(recv)));
+      if (!isTar && !isZip) continue;
+    }
+    if (isTar && pySafeFilter(argsT, codeA)) continue;
+    if (isTar && recv !== null) {
+      let lastSafe = false;
+      for (const am of prefix.matchAll(PY_FILTER_ATTR)) {
+        if (am[1] === recv || am[1] === "TarFile") { const rhs = am[2].trim(); lastSafe = rhs.length > 0 && !PY_UNSAFE_FILTERS.has(rhs); }
+      }
+      if (lastSafe) continue;
+    }
+    found = true;
+    isHigh = isHigh || isUpload("python", `${chainPrefix}\n${st.codeOnly.slice(dot, close + 1)}`, codeBlock);
+  }
+  for (const m of lineCode.matchAll(PY_UNPACK)) {
+    if (!m[0].startsWith("shutil") && !st.pyHasShutilUnpack) continue;
+    const pos = ls + (m.index ?? 0);
+    const [argsT, codeA, close] = balancedParens(st.clean, st.codeOnly, pos + m[0].length - 1);
+    if (pySafeFilter(argsT, codeA)) continue;
+    found = true;
+    isHigh = isHigh || isUpload("python", st.codeOnly.slice(pos, close + 1), codeBlock);
+  }
+  return found ? (isHigh ? "high" : "moderate") : null;
+}
+
+function refineBrace(st: ZipSlipFileState, lineNo: number, patterns: Array<[RegExp, boolean]>): "high" | "moderate" | null {
+  const [ls, le] = lineBounds(st.codeOnly, st.starts, lineNo);
+  const lineCode = st.codeOnly.slice(ls, le);
+  let found = false, isHigh = false;
+  for (const [re, needPreserve] of patterns) {
+    for (const m of lineCode.matchAll(re)) {
+      const pos = ls + (m.index ?? 0);
+      const [, codeA, close] = balancedParens(st.clean, st.codeOnly, pos + m[0].length - 1);
+      if (needPreserve && !JS_PRESERVE.test(codeA)) continue;
+      const [blockT, codeB] = braceBlock(st, pos);
+      if (hasGuard(codeB, st.language)) continue;
+      found = true;
+      isHigh = isHigh || isUpload(st.language, `${lineCode}\n${st.codeOnly.slice(pos, close + 1)}`, codeB, blockT);
+    }
+  }
+  return found ? (isHigh ? "high" : "moderate") : null;
+}
+
+function refineCsharp(st: ZipSlipFileState, lineNo: number, opts: ZipSlipRefineOptions): "high" | "moderate" | null {
+  const [ls, le] = lineBounds(st.codeOnly, st.starts, lineNo);
+  const lineCode = st.codeOnly.slice(ls, le);
+  let found = false, isHigh = false;
+  for (const m of lineCode.matchAll(CS_EXTRACT_FILE)) {
+    const pos = ls + (m.index ?? 0);
+    const [argsT, codeA, close] = balancedParens(st.clean, st.codeOnly, pos + m[0].length - 1);
+    const args = splitArgs(argsT, codeA);
+    if (!args.length || !args[0] || CS_GETFILENAME.test(args[0])) continue;
+    const target = args[0];
+    const [blockT, codeB] = braceBlock(st, pos);
+    if (hasGuard(codeB, "csharp")) continue;
+    const tainted = new Set<string>(), safe = new Set<string>();
+    for (const am of blockT.matchAll(CS_VAR_ASSIGN)) {
+      const v = am[1], rhs = am[2].trim();
+      if (CS_GETFILENAME.test(rhs)) { tainted.delete(v); safe.add(v); }
+      else if (CS_FULLNAME.test(rhs)) { safe.delete(v); tainted.add(v); }
+      else if (tainted.size && mentionsAny(rhs, tainted)) { safe.delete(v); tainted.add(v); }
+      else if (safe.size && mentionsAny(rhs, safe)) { tainted.delete(v); safe.add(v); }
+    }
+    if (mentionsAny(target, safe) && !CS_FULLNAME.test(target)) continue;
+    if (!(CS_FULLNAME.test(target) || mentionsAny(target, tainted)) && CS_STR_LIT.test(target)) continue;
+    found = true;
+    isHigh = isHigh || isUpload("csharp", `${lineCode}\n${st.codeOnly.slice(pos, close + 1)}`, codeB, blockT);
+  }
+  if (CS_EXTRACT_DIR_T.test(lineCode) && isLegacyDotnet(opts.filePath, opts.scanRoot, opts.csprojCache)) {
+    const sev = refineBrace(st, lineNo, [[CS_EXTRACT_DIR, false]]);
+    if (sev !== null) { found = true; isHigh = isHigh || sev === "high"; }
+  }
+  return found ? (isHigh ? "high" : "moderate") : null;
+}
+
+export function refineZipSlipFinding(
+  ruleId: string,
+  lineNo: number,
+  language: string,
+  content: string,
+  options: ZipSlipRefineOptions = {},
+): "high" | "moderate" | null {
+  if (!ZIP_SLIP_RULE_IDS.has(ruleId) || !content) return null;
+  const st = options.state ?? createZipSlipFileState(language, content);
+  if (ruleId === "python-zip-slip") return refinePython(st, lineNo);
+  if (ruleId === "js-zip-slip") {
+    const pats: Array<[RegExp, boolean]> = [[JS_ADMZIP, false], [JS_UNZIPPER, false], [JS_TAR, true]];
+    if (st.jsHasUnzipper) pats.push([JS_DESTRUCTURED, false]);
+    return refineBrace(st, lineNo, pats);
+  }
+  if (ruleId === "php-zip-slip") return refineBrace(st, lineNo, [[PHP_EXTRACT_TO, false]]);
+  if (ruleId === "csharp-zip-slip") return refineCsharp(st, lineNo, options);
+  return null;
+}

@@ -30,6 +30,7 @@ export const PACKS = [
   "migrations",
   "tls",
   "open-redirect",
+  "zip-slip",
   "ios-swift",
   "web-server",
 ];

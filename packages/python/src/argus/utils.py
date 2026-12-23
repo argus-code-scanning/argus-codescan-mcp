@@ -206,6 +206,51 @@ def resolve_target(target: str) -> Path:
     return Path(target).expanduser().resolve()
 
 
+_SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4, "unknown": 5}
+
+
+def hidden_by_severity(report_dict: dict[str, Any], min_severity: str) -> dict[str, int]:
+    """Count findings below ``min_severity``, which the display filter hides (#347)."""
+    threshold = _SEVERITY_RANK.get(min_severity, 99)
+    hidden: dict[str, int] = {}
+    for result in report_dict.get("results", []):
+        for finding in result.get("findings", []):
+            severity = str(finding.get("severity", "unknown"))
+            if _SEVERITY_RANK.get(severity, 99) > threshold:
+                hidden[severity] = hidden.get(severity, 0) + 1
+    return dict(sorted(hidden.items(), key=lambda item: _SEVERITY_RANK.get(item[0], 99)))
+
+
+def _join_counts(hidden: dict[str, int]) -> str:
+    parts = [f"{count} {severity}" for severity, count in hidden.items()]
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def hidden_findings_note(hidden: dict[str, int], min_severity: str) -> str:
+    """One line saying what the severity filter hid and how to show it; empty if nothing."""
+    if not hidden:
+        return ""
+    lowest = list(hidden)[-1]
+    noun = "finding" if sum(hidden.values()) == 1 else "findings"
+    return (
+        f"{_join_counts(hidden)} {noun} hidden (below {min_severity}). "
+        f"Use --min-severity {lowest} to show them."
+    )
+
+
+def completion_line(verb: str, report_dict: dict[str, Any], min_severity: str) -> str:
+    """The stderr closing line, counting the same findings the report shows."""
+    total = sum(len(r.get("findings", [])) for r in report_dict.get("results", []))
+    hidden = hidden_by_severity(report_dict, min_severity)
+    if not hidden:
+        return f"{verb} complete. {total} finding(s) found."
+    shown = total - sum(hidden.values())
+    return (
+        f"{verb} complete. {shown} finding(s) shown, {_join_counts(hidden)} hidden "
+        f"(min severity: {min_severity})."
+    )
+
+
 def format_markdown_report(report_dict: dict[str, Any]) -> str:
     """Format an aggregated report dict as Markdown."""
     lines: list[str] = []
@@ -231,6 +276,9 @@ def format_markdown_report(report_dict: dict[str, Any]) -> str:
         count = by_sev.get(sev, 0)
         if count:
             lines.append(f"| {sev_emojis.get(sev, '')} {sev.capitalize()} | {count} |")
+    hidden_note = summary.get("hidden_note")
+    if hidden_note:
+        lines.append(f"\n_{hidden_note}_")
 
     lines.append("\n## Results by Tool\n")
     for result in report_dict.get("results", []):

@@ -18,6 +18,7 @@ import mcp.types as types
 from mcp.server import NotificationOptions, Server
 from mcp.server.lowlevel.server import ServerRequestContext
 from mcp.server.models import InitializationOptions
+from mcp.shared.exceptions import MCPError
 
 from argus.cloud_upload import ScanTimer, upload_scan_report
 from argus.models import AggregatedReport
@@ -1271,9 +1272,14 @@ async def _on_list_resources(
 async def _on_read_resource(
     ctx: ServerRequestContext[Any], params: types.ReadResourceRequestParams
 ) -> types.ReadResourceResult:
-    contents: list[types.TextResourceContents | types.BlobResourceContents] = [
-        *await read_resource(params.uri)
-    ]
+    try:
+        contents: list[types.TextResourceContents | types.BlobResourceContents] = [
+            *await read_resource(params.uri)
+        ]
+    except ValueError as exc:
+        # A client error, not a crash: mcp 2.4+ reports any other exception as
+        # "Internal server error" and drops the message.
+        raise MCPError(types.INVALID_PARAMS, str(exc)) from exc
     return types.ReadResourceResult(contents=contents)
 
 
