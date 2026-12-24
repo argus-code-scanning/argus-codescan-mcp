@@ -7,12 +7,20 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import re
 import tempfile
 from pathlib import Path
 
 from argus.models import Finding, ScanResult, ScanType, Severity
 from argus.remediation.secrets import format_fix_guidance
-from argus.utils import collect_scan_results, is_tool_available, parse_json_output, run_command
+from argus.utils import (
+    SKIP_SCAN_DIRS,
+    collect_scan_results,
+    is_tool_available,
+    parse_json_output,
+    run_command,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +105,53 @@ async def run_gitleaks(
     return result
 
 
+# Vendored and generated folders skipped when detect-secrets has to walk every file.
+_DETECT_SECRETS_SKIP = r"(^|/)(" + "|".join(re.escape(d) for d in sorted(SKIP_SCAN_DIRS)) + r")/"
+
+
+def _git_root(path: Path) -> Path | None:
+    """Return the closest folder at or above *path* that holds a .git entry."""
+    for candidate in (path, *path.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
+def _detect_secrets_invocation(target: str) -> tuple[str | None, str, bool]:
+    """Return (cwd, path argument, scan all files) for running detect-secrets on *target*.
+
+    For a folder, detect-secrets scans only the files that git tracks, and it asks git
+    from the current working directory, matching paths relative to that directory.
+    A target outside the current repository, a subfolder of a repository, or a folder
+    that is not in git therefore produced no findings. Run it from the target's git
+    root with a relative path instead, and walk every file when there is no repository.
+    """
+    path = Path(target).resolve()
+    if not path.exists():
+        return None, target, False
+    folder = path if path.is_dir() else path.parent
+    root = _git_root(folder)
+    if root is None:
+        return str(folder), "." if path.is_dir() else path.name, path.is_dir()
+    rel = path.relative_to(root).as_posix()
+    return str(root), rel or ".", False
+
+
+def _detect_secrets_display_path(target: str, cwd: str | None, reported: str) -> str:
+    """Turn a path detect-secrets reports (relative to *cwd*) into one under *target*."""
+    if cwd is None:
+        return reported
+    absolute = (Path(cwd) / reported).resolve()
+    base = Path(target).resolve()
+    if base.is_file():
+        return target
+    try:
+        rel = absolute.relative_to(base)
+    except ValueError:
+        return reported
+    return os.path.normpath(os.path.join(target, rel))
+
+
 async def run_detect_secrets(
     target: str,
     timeout: int = 120,
@@ -112,11 +167,14 @@ async def run_detect_secrets(
         )
         return result
 
-    cmd = ["detect-secrets", "scan", target]
+    cwd, scan_path, all_files = _detect_secrets_invocation(target)
+    cmd = ["detect-secrets", "scan", scan_path]
+    if all_files:
+        cmd.extend(["--all-files", "--exclude-files", _DETECT_SECRETS_SKIP])
     if extra_args:
         cmd.extend(extra_args)
 
-    code, stdout, stderr = await run_command(cmd, timeout=timeout)
+    code, stdout, stderr = await run_command(cmd, cwd=cwd, timeout=timeout)
     result.raw_output = stdout
 
     data = parse_json_output(stdout)
@@ -158,7 +216,7 @@ async def run_detect_secrets(
                 severity=Severity.HIGH,
                 scan_type=ScanType.SECRETS,
                 tool="detect-secrets",
-                file=file_path,
+                file=_detect_secrets_display_path(target, cwd, file_path),
                 line=secret.get("line_number", 0),
                 description=f"Potential {description} found",
                 rule_id=detector,
