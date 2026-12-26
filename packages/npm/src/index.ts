@@ -22,3 +22,6 @@ export { runNpmAuditSca } from "./scanners/sca.js";
 export { checkTerraformFile, runTerraformDependencyCheck } from "./scanners/terraform-deps.js";
 export { runOsvDependencyCheck } from "./scanners/osv-deps.js";
 export type { Finding, ScanReport, ScanResult } from "./scanners/types.js";
+
+// Runtime guards (also available as "argus-codescan/guard").
+export { scanPrompt, scanDataLeakage, scanAndSanitizeImage, promptGuard, redactResponses, imageGuard } from "./guard/index.js";

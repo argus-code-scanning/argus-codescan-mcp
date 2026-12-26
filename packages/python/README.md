@@ -116,6 +116,25 @@ VS Code extension: Quick Fix lightbulb on Problems panel findings.
 
 See [docs/AGENT-UPLOAD.md](../../docs/AGENT-UPLOAD.md).
 
+## Runtime guard
+
+Checks for your own app's traffic: prompt injection, leaked secrets and personal data, and unsafe image uploads.
+
+```bash
+pip install "argus-scan[image]"     # [image] adds Pillow for re-encoding uploads
+```
+
+```python
+from argus.guard import scan_prompt, scan_data_leakage, scan_and_sanitize_image, PromptGuardMiddleware
+
+scan_prompt(user_text).safe                                       # False for injections and jailbreaks
+scan_data_leakage(reply, mode="redact").redacted_text             # "key [REDACTED_OPENAI_KEY]"
+scan_and_sanitize_image(data, filename="avatar.jpg").sanitized    # clean bytes, or None if rejected
+app.add_middleware(PromptGuardMiddleware)                         # FastAPI / Starlette
+```
+
+See the [runtime guard guide](https://github.com/argus-code-scanning/argus-codescan-mcp/blob/main/docs/runtime-guard.md) for the JSON output, strictness levels and Flask middleware.
+
 ## External Tool Dependencies
 
 The MCP server wraps these external tools. Install the ones you need:

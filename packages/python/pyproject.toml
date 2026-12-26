@@ -59,7 +59,12 @@ all-tools = [
     "asteval>=1.0.9",
     "filelock>=4.3.0",
 ]
+# Re-encode uploaded images in argus.guard.scan_and_sanitize_image
+image = [
+    "Pillow>=10.3",
+]
 dev = [
+    "Pillow>=10.3",
     "pytest>=7.0.0",
     "pytest-asyncio>=0.23.0",
     "pytest-cov>=4.0.0",

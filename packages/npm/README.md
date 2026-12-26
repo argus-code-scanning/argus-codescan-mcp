@@ -233,6 +233,23 @@ The CSV report has `confidence` and `context` columns.
 
 ---
 
+## Runtime guard
+
+Checks for your own app's traffic: prompt injection, leaked secrets and personal data, and unsafe image uploads.
+
+```ts
+import { scanPrompt, scanDataLeakage, scanAndSanitizeImage, promptGuard, redactResponses, imageGuard } from "argus-codescan/guard";
+
+scanPrompt(userText);                                  // { safe, riskScore, threatType, reason, signals }
+scanDataLeakage.redact(modelReply).redacted;           // "key [REDACTED_OPENAI_KEY]"
+await scanAndSanitizeImage(buffer, { filename });      // { safe, format, threats, metadataRemoved, sanitized, ... }
+
+app.use(express.json(), promptGuard(), redactResponses());
+app.post("/avatar", upload.single("avatar"), imageGuard(), handler);
+```
+
+Install `sharp` as well if you want uploads re-encoded. Without it, metadata is still removed. See the [runtime guard guide](https://github.com/argus-code-scanning/argus-codescan-mcp/blob/main/docs/runtime-guard.md).
+
 ## CI/CD (GitHub Actions)
 
 ```yaml
