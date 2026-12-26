@@ -32,7 +32,9 @@ from argus.guard.middleware import (
     extract_prompts,
 )
 
-CORPUS = json.loads((Path(__file__).parent / "fixtures" / "guard_corpus.json").read_text())
+CORPUS = json.loads(
+    (Path(__file__).parent / "fixtures" / "guard_corpus.json").read_text(encoding="utf-8")
+)
 for _case in CORPUS["leaks"]:  # split tokens keep secret scanners off this fixture
     if isinstance(_case["text"], list):
         _case["text"] = "".join(_case["text"])
