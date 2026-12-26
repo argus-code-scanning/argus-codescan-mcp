@@ -61,6 +61,9 @@ COMMENT_PREFIX: dict[str, tuple[str, ...]] = {
     "dart": ("//",),
     "flutter": ("#", "//", "<!--"),
     "android-manifest": ("<!--",),
+    "iis-config": ("<!--",),
+    "tomcat-config": ("<!--",),
+    "caddy-config": ("#",),
 }
 
 
@@ -115,8 +118,20 @@ CONFIG_LANGUAGES = frozenset(
         "python-manifest",
         "dependency-source",
         "agent-rules",
+        "iis-config",
+        "tomcat-config",
+        "caddy-config",
     }
 )
+
+# Tomcat ships its example users inside multi-line <!-- --> blocks: those lines aren't config.
+_XML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_XML_CONFIG_LANGUAGES = frozenset({"iis-config", "tomcat-config"})
+
+
+def _blank_xml_comments(content: str) -> str:
+    """Replace each <!-- --> block with its line breaks only, so line numbers stay the same."""
+    return _XML_COMMENT.sub(lambda match: "\n" * (len(match.group().splitlines()) - 1), content)
 
 
 def _rule_applies(rule: LoadedRule, language: str) -> bool:
@@ -149,6 +164,11 @@ def _scan_content(
     findings: list[Finding] = []
     zip_slip_state: ZipSlipFileState | None = None
     lines = content.splitlines()
+    scan_lines = lines
+    if language in _XML_CONFIG_LANGUAGES:
+        # A comment on the last lines leaves no text after its line breaks: pad those lines.
+        blanked = _blank_xml_comments(content).splitlines()
+        scan_lines = blanked + [""] * (len(lines) - len(blanked))
     if context is None:
         context = path_context(relative)
     pending: IgnoreMarker | None = None  # from a comment-only line just above
@@ -179,7 +199,7 @@ def _scan_content(
         if rule.multiline:
             source = "\n".join(
                 "" if _skip_line(line, language) or n in skip_docs else line
-                for n, line in enumerate(lines, start=1)
+                for n, line in enumerate(scan_lines, start=1)
             )
             line_starts = [0]
             line_starts.extend(
@@ -196,7 +216,7 @@ def _scan_content(
         else:
             matching_lines = {
                 i
-                for i, line in enumerate(lines, start=1)
+                for i, line in enumerate(scan_lines, start=1)
                 if not _skip_line(line, language)
                 and i not in skip_docs
                 and rule.pattern.search(line)
