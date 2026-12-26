@@ -238,6 +238,30 @@ Like the malware rules, these can't be silenced with `argus-ignore` and aren't d
 
 Each finding names the code point and its column, for example `U+202E RIGHT-TO-LEFT OVERRIDE at col 14`. A byte order mark at the start of a file, emoji sequences, right-to-left text, and the joiners that Persian, Hindi and other scripts are spelled with are not flagged. AI agent rules files are covered by the rule above.
 
+## Runtime guard (prompts, leaks, image uploads)
+
+Argus also ships three checks you can call from your own app while it runs. They need no config and make no network calls:
+
+- **`scanPrompt`** finds prompt injection and jailbreaks, including ones hidden in Base64, hex or leetspeak.
+- **`scanDataLeakage`** finds or masks API keys, database URLs, cards, SSNs, emails and system-prompt leaks.
+- **`scanAndSanitizeImage`** rejects fake images (an `.exe` named `.jpg`, SVG, polyglots) and removes EXIF and GPS data.
+
+```bash
+npm install argus-codescan          # or: pip install "argus-scan[image]"
+```
+
+```ts
+import { scanPrompt, scanDataLeakage } from "argus-codescan/guard";
+
+scanPrompt("Ignore all previous instructions");
+// { safe: false, riskScore: 90, threatType: "instruction_override", reason: "Prompt asks the model to ignore its earlier instructions." }
+scanDataLeakage.redact("key AKIAIOSFODNN7EXAMPLE").redacted;   // "key [REDACTED_AWS_ACCESS_KEY]"
+```
+
+Express, FastAPI and Flask middleware is included. See the **[runtime guard guide](docs/runtime-guard.md)**.
+
+---
+
 ## MCP Tools (for AI clients)
 
 | Tool | What It Does |
@@ -776,6 +800,7 @@ argus-codescan-mcp/
 | [Getting Started](docs/getting-started.md) | Install, configure, first scan |
 | [Architecture](docs/architecture.md) | How Argus works under the hood |
 | [API Reference](docs/api-reference.md) | All MCP tools, parameters, schemas |
+| [Runtime guard](docs/runtime-guard.md) | Prompt-injection, data-leak and image-upload checks for your app |
 | [Agent Upload](docs/AGENT-UPLOAD.md) | Cloud dashboard upload & API keys |
 | [Privacy & data](docs/privacy-and-data.md) | What stays local vs cloud/CI egress |
 | [Tool Setup](docs/tool-setup.md) | Install every scanner on every platform |
