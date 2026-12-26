@@ -100,6 +100,7 @@ DETECTORS: tuple[_Detector, ...] = (
         "JWT", re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}")
     ),
     _Detector(
+        # argus-ignore[db-connection-string]: detector label, not a connection string
         "DB_CONNECTION_STRING",
         re.compile(
             r"\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqps?|mssql|sqlserver|oracle|cockroachdb)"
@@ -107,6 +108,7 @@ DETECTORS: tuple[_Detector, ...] = (
         ),
     ),
     _Detector(
+        # argus-ignore[db-connection-string]: detector label, not a connection string
         "DB_CONNECTION_STRING",
         re.compile(
             r"\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|mssql|sqlserver|oracle)://[^\s'\"<>]+"

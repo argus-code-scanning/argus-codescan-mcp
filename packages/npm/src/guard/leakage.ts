@@ -90,11 +90,13 @@ const DETECTORS: Detector[] = [
   { type: "SLACK_TOKEN", pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}/g },
   { type: "JWT", pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
   {
+    // argus-ignore[db-connection-string]: detector label, not a connection string
     type: "DB_CONNECTION_STRING",
     pattern:
       /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqps?|mssql|sqlserver|oracle|cockroachdb):\/\/[^\s:/@'"<>]+:[^\s@'"<>]+@[^\s'"<>]+/g,
   },
   {
+    // argus-ignore[db-connection-string]: detector label, not a connection string
     type: "DB_CONNECTION_STRING",
     pattern: /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|mssql|sqlserver|oracle):\/\/[^\s'"<>]+/g,
     levels: ["high"],
