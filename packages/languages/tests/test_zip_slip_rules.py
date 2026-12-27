@@ -718,11 +718,15 @@ def test_linear_time_on_adversarial_inputs(tmp_path: Path) -> None:
         ("big.cs", f'var s = @"{pad}";\n' + ("{" * 1000) + ("}" * 1000)),
     ]
 
+    rules = load_rules_from_files(RULE_FILES)
     started = time.monotonic()
     for name, source in cases:
         target = tmp_path / name
         target.write_text(source, encoding="utf-8")
-        assert _zip_slip_findings(target) == []
+        findings = [
+            f for f in scan_path(target, rules=rules).findings if f.rule_id in ZIP_SLIP_RULES
+        ]
+        assert findings == []
     elapsed = time.monotonic() - started
     assert elapsed < 2.0
 
@@ -917,3 +921,390 @@ def test_severity_cue_parity_request_response_and_py_decorators(tmp_path: Path) 
     py_findings = _zip_slip_findings(py_file)
     assert len(py_findings) == 3
     assert all(f.severity == Severity.HIGH for f in py_findings)
+
+
+# --- Manual entry-loop Zip Slip tests (issue #415) ------------------------------------------
+
+
+def test_python_manual_open_write_modes_and_readonly_ignored(tmp_path: Path) -> None:
+    target = tmp_path / "open_modes.py"
+    target.write_text(
+        "import os\n"
+        "import zipfile\n\n"
+        "def bad_rplus(archive, dest):\n"
+        "    with zipfile.ZipFile(archive) as zf:\n"
+        "        for m in zf.infolist():\n"
+        "            target = os.path.join(dest, m.filename)\n"
+        '            with open(target, "r+") as f1:\n'
+        "                f1.write('a')\n"
+        '            with open(target, "r+b") as f2:\n'
+        "                f2.write(b'b')\n"
+        '            with open(target, "rb+") as f3:\n'
+        "                f3.write(b'c')\n"
+        '            with open(target, buffering=0, mode="r+b") as f4:\n'
+        "                f4.write(b'd')\n"
+        '            with open(target, "rb") as ro:\n'
+        "                ro.read()\n"
+        "            with open(target) as ro_default:\n"
+        "                ro_default.read()\n",
+        encoding="utf-8",
+    )
+    findings = _zip_slip_findings(target)
+    assert [f.line for f in findings] == [8, 10, 12, 14]
+    assert all(f.rule_id == "python-zip-slip" and f.severity == Severity.MEDIUM for f in findings)
+
+
+def test_python_manual_upload_pathlib_namelist_and_copyfileobj(tmp_path: Path) -> None:
+    target = tmp_path / "manual_variants.py"
+    target.write_text(
+        "import os\n"
+        "import shutil\n"
+        "import tarfile\n"
+        "import zipfile\n"
+        "from pathlib import Path\n\n"
+        "def unpack_upload(upload_zip, dest):\n"
+        "    with zipfile.ZipFile(upload_zip) as zf:\n"
+        "        for m in zf.infolist():\n"
+        '            with open(os.path.join(dest, m.filename), "wb") as out:\n'
+        "                out.write(zf.read(m))\n\n"
+        "def unpack_pathlib(src, dest):\n"
+        "    with tarfile.open(src) as tf:\n"
+        "        for m in tf.getmembers():\n"
+        "            target = Path(dest) / m.name\n"
+        "            target.write_bytes(tf.extractfile(m).read())\n"
+        '            Path(dest, m.name).write_text("x")\n'
+        '            Path(dest).joinpath(m.name).write_bytes(b"x")\n'
+        '            dest.joinpath(m.name).write_bytes(b"x")\n'
+        '            with Path(dest, m.name).open("wb") as fh:\n'
+        "                fh.write(b'y')\n\n"
+        "def unpack_namelist_typed_fstring(src, dest):\n"
+        "    with zipfile.ZipFile(src) as zf:\n"
+        "        for name in zf.namelist():\n"
+        "            target = os.path.join(dest, name)\n"
+        '            with open(target, "wb") as out:\n'
+        "                shutil.copyfileobj(zf.open(name), out)\n"
+        "        for m in zf.infolist():\n"
+        "            typed_target: str = os.path.join(dest, m.filename)\n"
+        '            open(typed_target, "wb")\n'
+        '            fstr_path = f"{dest}/{m.filename}"\n'
+        '            open(fstr_path, "wb")\n\n'
+        "def unpack_copyfileobj_nonliteral_mode(src, dest, mode):\n"
+        "    with zipfile.ZipFile(src) as zf:\n"
+        "        for m in zf.infolist():\n"
+        "            target = os.path.join(dest, m.filename)\n"
+        "            with open(target, mode) as out:\n"
+        "                shutil.copyfileobj(zf.open(m), out)\n"
+        "            out2 = open(target, mode)\n"
+        "            shutil.copyfileobj(zf.open(m), out2)\n",
+        encoding="utf-8",
+    )
+    findings = _zip_slip_findings(target)
+    assert [(f.line, f.severity) for f in findings] == [
+        (10, Severity.HIGH),
+        (17, Severity.MEDIUM),
+        (18, Severity.MEDIUM),
+        (19, Severity.MEDIUM),
+        (20, Severity.MEDIUM),
+        (21, Severity.MEDIUM),
+        (28, Severity.MEDIUM),
+        (32, Severity.MEDIUM),
+        (34, Severity.MEDIUM),
+        (41, Severity.MEDIUM),
+        (43, Severity.MEDIUM),
+    ]
+
+
+def test_python_manual_safe_forms_and_isolation(tmp_path: Path) -> None:
+    target = tmp_path / "manual_safe.py"
+    target.write_text(
+        "import os\n"
+        "import tarfile\n"
+        "import zipfile\n"
+        "from pathlib import Path\n\n"
+        "def safe_realpath_guard(upload, dest):\n"
+        "    root = os.path.realpath(dest)\n"
+        "    with zipfile.ZipFile(upload) as zf:\n"
+        "        for m in zf.infolist():\n"
+        "            out = os.path.realpath(os.path.join(root, m.filename))\n"
+        "            if not out.startswith(root + os.sep):\n"
+        '                raise ValueError("traversal")\n'
+        '            with open(out, "wb") as fh:\n'
+        "                fh.write(zf.read(m))\n\n"
+        "def safe_is_relative_to(upload, dest):\n"
+        "    root = Path(dest).resolve()\n"
+        "    with tarfile.open(upload) as tf:\n"
+        "        for m in tf.getmembers():\n"
+        "            out = (root / m.name).resolve()\n"
+        "            if not out.is_relative_to(root):\n"
+        '                raise ValueError("traversal")\n'
+        "            out.write_bytes(tf.extractfile(m).read())\n\n"
+        "def safe_commonpath(upload, dest):\n"
+        "    root = os.path.realpath(dest)\n"
+        "    with zipfile.ZipFile(upload) as zf:\n"
+        "        for m in zf.infolist():\n"
+        "            out = os.path.realpath(os.path.join(root, m.filename))\n"
+        "            if os.path.commonpath([root, out]) != root:\n"
+        '                raise ValueError("traversal")\n'
+        '            with open(out, "wb") as fh:\n'
+        "                fh.write(zf.read(m))\n\n"
+        "def safe_basename_and_path_name(upload, dest):\n"
+        "    with zipfile.ZipFile(upload) as zf:\n"
+        "        for m in zf.infolist():\n"
+        '            with open(os.path.join(dest, os.path.basename(m.filename)), "wb") as fh:\n'
+        "                fh.write(zf.read(m))\n"
+        "            name = m.filename\n"
+        "            name = os.path.basename(name)\n"
+        '            with open(os.path.join(dest, name), "wb") as fh:\n'
+        "                fh.write(zf.read(m))\n"
+        "            safe_name = Path(m.filename).name\n"
+        '            with open(os.path.join(dest, safe_name), "wb") as fh:\n'
+        "                fh.write(zf.read(m))\n\n"
+        "def unrelated_unguarded(archive, dest):\n"
+        "    with zipfile.ZipFile(archive) as zf:\n"
+        "        for m in zf.infolist():\n"
+        '            with open(os.path.join(dest, m.filename), "wb") as fh:\n'
+        "                fh.write(zf.read(m))\n",
+        encoding="utf-8",
+    )
+    findings = _zip_slip_findings(target)
+    assert [(f.line, f.severity) for f in findings] == [(51, Severity.MEDIUM)]
+
+
+def test_js_ts_manual_entry_loops_flagged_and_safe(tmp_path: Path) -> None:
+    loop_js = tmp_path / "manual.js"
+    loop_js.write_text(
+        "zip.entries().forEach("
+        "e => fs.writeFileSync(path.join(dest, e.entryName), e.getData()));\n",
+        encoding="utf-8",
+    )
+    loop_ts = tmp_path / "manual.ts"
+    loop_ts.write_text(
+        "import AdmZip from 'adm-zip';\n"
+        "import fs from 'node:fs';\n"
+        "import * as fsPromises from 'node:fs/promises';\n"
+        "import path from 'node:path';\n"
+        "import unzipper from 'unzipper';\n\n"
+        "export async function handleUpload(req: Request, res: Response, dest: string) {\n"
+        "  const zip = new AdmZip(req.file.buffer);\n"
+        "  for (const e of zip.getEntries()) {\n"
+        "    const outPath: string = path.join(dest, e.entryName);\n"
+        "    await fs.promises.writeFile(outPath, e.getData());\n"
+        "    await fsPromises.writeFile(`${dest}/${e.fileName}`, e.getData());\n"
+        "    fs.writeFile(path.join(dest, e.name), e.getData(), () => {});\n"
+        "  }\n"
+        "}\n\n"
+        "export function streamExtract(uploadedZip: string, dest: string) {\n"
+        "  fs.createReadStream(uploadedZip)\n"
+        "    .pipe(unzipper.Parse())\n"
+        "    .on('entry', (entry) => {\n"
+        "      entry.pipe(fs.createWriteStream(path.join(dest, entry.path)));\n"
+        "    });\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    safe_and_isolated = tmp_path / "safe_manual.js"
+    safe_and_isolated.write_text(
+        "import fs from 'node:fs';\n"
+        "import path from 'node:path';\n"
+        "import AdmZip from 'adm-zip';\n\n"
+        "class Extractor {\n"
+        "  safeGuard(zip, dest) {\n"
+        "    const root = path.resolve(dest);\n"
+        "    for (const e of zip.getEntries()) {\n"
+        "      const out = path.resolve(root, e.entryName);\n"
+        "      if (!out.startsWith(root + path.sep)) throw new Error('traversal');\n"
+        "      fs.writeFileSync(out, e.getData());\n"
+        "    }\n"
+        "  }\n"
+        "  safeBasename(zip, dest) {\n"
+        "    for (const e of zip.getEntries()) {\n"
+        "      fs.writeFileSync(path.join(dest, path.basename(e.entryName)), e.getData());\n"
+        "      let n = e.entryName;\n"
+        "      n = path.basename(n);\n"
+        "      fs.createWriteStream(path.join(dest, n));\n"
+        "    }\n"
+        "  }\n"
+        "  unsafeManual(zip, dest) {\n"
+        "    for (const e of zip.getEntries()) {\n"
+        "      fs.writeFileSync(path.join(dest, e.entryName), e.getData());\n"
+        "    }\n"
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    non_archive = tmp_path / "non_archive.js"
+    non_archive.write_text(
+        "import fs from 'node:fs';\n"
+        "import path from 'node:path';\n"
+        "function save(req, user, dest) {\n"
+        "  fs.writeFileSync(path.join(dest, user.name), 'ok');\n"
+        "  fs.createWriteStream(path.join(dest, req.file.path));\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    findings = _zip_slip_findings(tmp_path)
+    got = sorted((Path(f.file).name, f.line, f.severity) for f in findings)
+    assert got == [
+        ("manual.js", 1, Severity.MEDIUM),
+        ("manual.ts", 11, Severity.HIGH),
+        ("manual.ts", 12, Severity.HIGH),
+        ("manual.ts", 13, Severity.HIGH),
+        ("manual.ts", 21, Severity.HIGH),
+        ("safe_manual.js", 24, Severity.MEDIUM),
+    ]
+
+
+def test_php_manual_entry_loops_flagged_safe_and_negative(tmp_path: Path) -> None:
+    target = tmp_path / "ArchiveManual.php"
+    target.write_text(
+        "<?php\n"
+        "class ArchiveManual {\n"
+        "    public function safeGuard($zip, $dest) {\n"
+        "        for ($i = 0; $i < $zip->numFiles; $i++) {\n"
+        "            $name = $zip->getNameIndex($i);\n"
+        "            $target = realpath($dest) . DIRECTORY_SEPARATOR . $name;\n"
+        "            if (!str_starts_with(realpath($target),"
+        " realpath($dest) . DIRECTORY_SEPARATOR)) {\n"
+        "                throw new RuntimeException('bad');\n"
+        "            }\n"
+        "            file_put_contents($target, $zip->getFromIndex($i));\n"
+        "        }\n"
+        "    }\n"
+        "    public function safeStrpos($zip, $dest) {\n"
+        "        $target = realpath($dest) . '/' . $zip->getNameIndex(0);\n"
+        "        if (strpos(realpath($target), realpath($dest)) !== 0) {\n"
+        "            return;\n"
+        "        }\n"
+        "        fopen($target, 'wb');\n"
+        "    }\n"
+        "    public function safeBasename($zip, $dest) {\n"
+        "        $name = basename($zip->getNameIndex(0));\n"
+        "        file_put_contents($dest . '/' . $name, 'x');\n"
+        "        $n2 = $zip->getNameIndex(1);\n"
+        "        $n2 = basename($n2);\n"
+        "        file_put_contents($dest . '/' . $n2, 'x');\n"
+        "    }\n"
+        "    public function safeReadonlyAndCompare($zip, $dest, $other) {\n"
+        "        $name = $zip->getNameIndex(0);\n"
+        "        $name_safe = 'fixed.txt';\n"
+        "        file_put_contents($dest . '/' . $name_safe, 'x');\n"
+        "        fopen($dest . '/' . $name, 'r');\n"
+        "        fopen($dest . '/' . $name, 'rb');\n"
+        "        if ($other == $zip->getNameIndex(0)) {\n"
+        "            file_put_contents($other, 'x');\n"
+        "        }\n"
+        "        if ($other === $zip->getNameIndex(1)) {\n"
+        "            file_put_contents($other, 'y');\n"
+        "        }\n"
+        "    }\n"
+        "    public function unsafeManual($zip, $uploadZip, $entry, $tmp, $dest) {\n"
+        "        $name = $zip->GetNameIndex(0);\n"
+        "        File_Put_Contents($dest . '/' . $name, $zip->getFromIndex(0));\n"
+        "        $target = $dest . '/' . $uploadZip->getNameIndex(0);\n"
+        "        fopen($target, 'r+');\n"
+        "        $entryName = zip_entry_name($entry);\n"
+        "        copy($tmp, $dest . '/' . $entryName);\n"
+        "    }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    findings = _zip_slip_findings(target)
+    assert [(f.line, f.severity) for f in findings] == [
+        (42, Severity.HIGH),
+        (44, Severity.HIGH),
+        (46, Severity.HIGH),
+    ]
+
+
+def test_csharp_manual_entry_loops_flagged_safe_and_negative(tmp_path: Path) -> None:
+    target = tmp_path / "ManualArchive.cs"
+    target.write_text(
+        "using System.IO;\n"
+        "using System.IO.Compression;\n\n"
+        "public class ManualArchive {\n"
+        "    public async Task SafeGuard(ZipArchive archive, string dest) {\n"
+        "        var root = Path.GetFullPath(dest);\n"
+        "        foreach (var entry in archive.Entries) {\n"
+        "            var target = Path.GetFullPath(Path.Combine(root, entry.FullName));\n"
+        "            if (!target.StartsWith(root + Path.DirectorySeparatorChar))"
+        " throw new Exception();\n"
+        "            await File.WriteAllBytesAsync(target, bytes);\n"
+        "        }\n"
+        "    }\n"
+        "    public void SafeFileNameAndReadOnly("
+        "ZipArchive archive, string dest, FileInfo fi, DirectoryInfo di) {\n"
+        '        File.WriteAllText(fi.FullName, "ok");\n'
+        '        File.WriteAllText(Path.Combine(dest, di.FullName), "ok");\n'
+        '        var local = new FileInfo("a.txt");\n'
+        "        File.WriteAllBytes(local.FullName, bytes);\n"
+        "        foreach (var entry in archive.Entries) {\n"
+        "            var safeName = Path.GetFileName(entry.FullName);\n"
+        "            var safePath = Path.Combine(dest, safeName);\n"
+        "            File.WriteAllBytes(safePath, bytes);\n"
+        "            File.WriteAllText("
+        'Path.Combine(dest, Path.GetFileName(entry.FullName)), "x");\n'
+        "            var target = Path.Combine(dest, entry.FullName);\n"
+        "            using var ro1 = new FileStream(target, FileMode.Open);\n"
+        "            using var ro2 = new FileStream(target, FileMode.Open, FileAccess.Read);\n"
+        "        }\n"
+        "    }\n"
+        "    public async Task UnsafeManual(ZipArchive archive, string dest) {\n"
+        "        foreach (var entry in archive.Entries) {\n"
+        "            var target = Path.Join(dest, entry.FullName);\n"
+        "            File.WriteAllBytes(target, bytes);\n"
+        "            await File.WriteAllBytesAsync(target, bytes);\n"
+        '            File.WriteAllText(target, "x");\n'
+        '            await File.WriteAllTextAsync(target, "x");\n'
+        "            using var c = File.Create(target);\n"
+        "            using var ow = File.OpenWrite(target);\n"
+        "            using var rw1 = new FileStream(target, FileMode.Create);\n"
+        "            using var rw2 = new FileStream(target, FileMode.Open, FileAccess.Write);\n"
+        "            using var rw3 = new FileStream(target, FileMode.OpenOrCreate);\n"
+        "        }\n"
+        "    }\n"
+        "    public void UnsafeUpload(IFormFile file, string dest) {\n"
+        "        using var archive = new ZipArchive(file.OpenReadStream());\n"
+        "        foreach (var entry in archive.Entries) {\n"
+        "            File.WriteAllBytes(Path.Combine(dest, entry.FullName), bytes);\n"
+        "        }\n"
+        "    }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    findings = _zip_slip_findings(target)
+    assert [(f.line, f.severity) for f in findings] == [
+        (31, Severity.MEDIUM),
+        (32, Severity.MEDIUM),
+        (33, Severity.MEDIUM),
+        (34, Severity.MEDIUM),
+        (35, Severity.MEDIUM),
+        (36, Severity.MEDIUM),
+        (37, Severity.MEDIUM),
+        (38, Severity.MEDIUM),
+        (39, Severity.MEDIUM),
+        (45, Severity.HIGH),
+    ]
+
+
+def test_manual_zip_slip_respects_inline_ignore_and_scoped_rules(tmp_path: Path) -> None:
+    target = tmp_path / "manual_ignore.py"
+    target.write_text(
+        "import os\n"
+        "import zipfile\n"
+        "def unpack(src, dest):\n"
+        "    with zipfile.ZipFile(src) as zf:\n"
+        "        for m in zf.infolist():\n"
+        "            # argus-ignore[python-zip-slip]: trusted fixture archive\n"
+        '            with open(os.path.join(dest, m.filename), "wb") as out:\n'
+        "                out.write(zf.read(m))\n",
+        encoding="utf-8",
+    )
+    result = scan_path(target)
+    assert not any(f.rule_id in ZIP_SLIP_RULES for f in result.findings)
+    suppressed = result.metadata.get("suppressed", [])
+    assert any(s["rule_id"] == "python-zip-slip" and s["line"] == 7 for s in suppressed)
+
+    pii_rules = load_rules_from_files(("pii.yaml",))
+    scoped = scan_path(target, rules=pii_rules)
+    assert not any(f.rule_id in ZIP_SLIP_RULES for f in scoped.findings)

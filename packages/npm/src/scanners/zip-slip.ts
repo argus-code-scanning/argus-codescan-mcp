@@ -1,5 +1,6 @@
 /**
- * Post-processor for the bundled `zip-slip.yaml` rules (synced via `sync-shared-rules.mjs`).
+ * Post-processor and manual entry-loop analyzer for the bundled `zip-slip.yaml` rules
+ * (synced via `sync-shared-rules.mjs`).
  *
  * Refines candidate YAML matches using the checks a single regex cannot express:
  * 1. Code-only verification (ignoring comments, strings, JS regexes, C# raw strings).
@@ -8,6 +9,7 @@
  *    `tar.x` `preservePaths: true` in code, C# `.csproj` TFM for .NET 8+, `Path.GetFileName`).
  * 3. Same-block path guard suppression (isolated per function/method/block).
  * 4. Request / upload severity escalation (`"high"` vs `"moderate"`).
+ * 5. Archive-context-gated manual entry-loop extraction writes.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -57,7 +59,17 @@ const PY_ASSIGN_ZIP = /\b([A-Za-z_]\w*)\s*(?<![!=<>])=(?!=)\s*(?:zipfile\s*\.\s*
 const PY_DOT_EXTRACT = /\.\s*(extractall|extract)\s*\(/g;
 const PY_UNPACK = /\b(?:shutil\s*\.\s*)?unpack_archive\s*\(/g;
 const PY_FILTER_ATTR = /^\s*(?:tarfile\s*\.\s*)?([A-Za-z_]\w*)\s*\.\s*extraction_filter\s*(?<![!=<>])=(?!=)\s*([^\n#;]+)/gm;
-const PY_TOP_ARCHIVE = /\.(?:extractall|extract)\s*\(|\bunpack_archive\s*\(/;
+const PY_TOP_ARCHIVE = /\.(?:extractall|extract|write_bytes|write_text)\s*\(|\bunpack_archive\s*\(|\bshutil\s*\.\s*copyfileobj\s*\(|(?<![.\w])open\s*\(/;
+const PY_ARCHIVE_CONTEXT = /\b(?:tarfile|zipfile|TarFile|ZipFile)\b|\.(?:getmembers|infolist|namelist|getnames)\s*\(/;
+const PY_MANUAL_WRITE = /(?<![.\w])open\s*\(|\.\s*(?:write_bytes|write_text|open)\s*\(|\bshutil\s*\.\s*copyfileobj\s*\(/g;
+const PY_MANUAL_WRITE_T = /(?<![.\w])open\s*\(|\.\s*(?:write_bytes|write_text|open)\s*\(|\bshutil\s*\.\s*copyfileobj\s*\(/;
+const PY_BASENAME = /\b(?:os\s*\.\s*path\s*\.\s*)?basename\s*\(|\bPath\s*\([^)\n]*\)\s*\.\s*name\b/;
+const PY_MEMBER_PROP = /\b[A-Za-z_]\w*\.(?:name|filename)\b/;
+const PY_MEMBER_PROP_FULL = /^[A-Za-z_]\w*\.(?:name|filename)$/;
+const PY_MEMBER_PATH = /(?:\b(?:os\s*\.\s*path\s*\.\s*)?join\s*\([^)\n]*\b[A-Za-z_]\w*\.(?:name|filename)\b|\b(?:Path|PurePath|PosixPath|WindowsPath)\s*\([^)\n]*\b[A-Za-z_]\w*\.(?:name|filename)\b|\.joinpath\s*\([^)\n]*\b[A-Za-z_]\w*\.(?:name|filename)\b|(?:[fF][rRbB]?|[rRbB][fF])['"][^'"\n]*\{[^}\n]*\b[A-Za-z_]\w*\.(?:name|filename)\b|[+/]\s*[A-Za-z_]\w*\.(?:name|filename)\b)/;
+const PY_NAMELIST_LOOP = /^\s*(?:async\s+)?for\s+([A-Za-z_]\w*)\s+in\s+[^\n]*\.(?:namelist|getnames)\s*\(/gm;
+const PY_VAR_ASSIGN = /^\s*([A-Za-z_]\w*)(?:\s*:\s*[^=\n#]+)?\s*(?<![!=<>])=(?!=)\s*(.+)$/gm;
+const PY_OPEN_MODE_LIT = /^[bruBRU]*['"]([^'"]+)['"]$/;
 const PY_TAR_NAMES = new Set(["tar", "tf", "tarf", "tar_file", "tarfile_obj", "tarball", "archive", "arc", "pkg_tar"]);
 const PY_ZIP_NAMES = new Set(["zf", "zipf", "zip_file", "zip_ref", "zipfile_obj", "archive", "arc", "pkg_zip"]);
 const PY_NON_ARCHIVE = new Set(["str", "soup", "tag", "bs", "re", "regex", "pattern", "df", "series"]);
@@ -68,14 +80,37 @@ const JS_UNZIPPER = /\bunzipper\s*\.\s*Extract\s*\(/g;
 const JS_DESTRUCTURED = /(?<!\.)\bExtract\s*\(/g;
 const JS_TAR = /\btar\s*\.\s*(?:x|extract)\s*\(/g;
 const JS_PRESERVE = /\bpreservePaths\s*:\s*true\b/;
+const JS_WRITE_CALL = /(?:\b(?:fs(?:\s*\.\s*promises)?|fsPromises|fsp)\s*\.\s*|(?<![.\w$]))(?:writeFileSync|writeFile|createWriteStream)\s*\(/g;
+const JS_WRITE_CALL_T = /(?:\b(?:fs(?:\s*\.\s*promises)?|fsPromises|fsp)\s*\.\s*|(?<![.\w$]))(?:writeFileSync|writeFile|createWriteStream)\s*\(/;
+const JS_ARCHIVE_CONTEXT = /\b(?:unzipper|yauzl|jszip|JSZip|adm-zip|AdmZip)\b|\.(?:entries|getEntries|openReadStream|autodrain)\s*\(|\.on\s*\(\s*['"]entry['"]/;
+const JS_ENTRY_STRONG = /\b[A-Za-z_$][\w$]*\s*\.\s*(?:entryName|fileName)\b/;
+const JS_ENTRY_STRONG_FULL = /^[A-Za-z_$][\w$]*\s*\.\s*(?:entryName|fileName)$/;
+const JS_ENTRY_WEAK = /\b[A-Za-z_$][\w$]*\s*\.\s*(?:path|name)\b/;
+const JS_PATH_BUILD = /\b(?:path\s*\.\s*)?(?:join|resolve)\s*\(|\+|`[^`]*\$\{/;
+const JS_BASENAME = /\b(?:path\s*\.\s*)?basename\s*\(/;
+const JS_VAR_ASSIGN = /(?:^|[;{\n])\s*(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)(?:\s*:\s*[^=\n;]+)?\s*(?<![!=<>])=(?![=>])\s*([^;\n]+)/g;
 const PHP_EXTRACT_TO = /->\s*extractTo\s*\(/gi;
+const PHP_MANUAL_WRITE = /(?<![>:\w\\])\\?(file_put_contents|fopen|copy)\s*\(/gi;
+const PHP_MANUAL_WRITE_T = /(?<![>:\w\\])\\?(?:file_put_contents|fopen|copy)\s*\(/i;
+const PHP_ENTRY_NAME = /->\s*getNameIndex\s*\(|\bzip_entry_name\s*\(/i;
+const PHP_BASENAME = /(?<![>:\w\\])\\?basename\s*\(/i;
+const PHP_VAR_ASSIGN = /(\$[A-Za-z_]\w*)\s*\.?(?<![!=<>])=(?![=>])\s*([^;\n]+)/g;
+const PHP_WRITE_MODE = /^['"][^'"]*[waxc+][^'"]*['"]$/i;
 const CS_EXTRACT_FILE = /\.\s*ExtractToFile\s*\(/g;
 const CS_EXTRACT_DIR = /\bZipFile\s*\.\s*ExtractToDirectory\s*\(/g;
 const CS_EXTRACT_DIR_T = /\bZipFile\s*\.\s*ExtractToDirectory\s*\(/;
-const CS_FULLNAME = /\b[A-Za-z_]\w*\s*\.\s*FullName\b/;
+const CS_MANUAL_WRITE = /\b(?:File\s*\.\s*(?:WriteAllBytes(?:Async)?|WriteAllText(?:Async)?|Create|OpenWrite)|new\s+FileStream)\s*\(/g;
+const CS_MANUAL_WRITE_T = /\b(?:File\s*\.\s*(?:WriteAllBytes(?:Async)?|WriteAllText(?:Async)?|Create|OpenWrite)|new\s+FileStream)\s*\(/;
+const CS_ARCHIVE_CONTEXT = /\b(?:ZipArchive|ZipArchiveEntry|ZipFile|ZipFileExtensions|System\.IO\.Compression|SharpCompress|ICSharpCode\.SharpZipLib|TarReader|TarEntry|ZipInputStream|ZipEntry)\b|\.\s*(?:Entries|ExtractToFile|ExtractToDirectory)\b/;
+const CS_FILESTREAM_WRITE_ACCESS = /\bFileAccess\s*\.\s*(?:Write|ReadWrite)\b/;
+const CS_FILESTREAM_READ_ONLY = /\b(?:FileMode\s*\.\s*Open|FileAccess\s*\.\s*Read)\b/;
+const CS_FULLNAME = /\b([A-Za-z_]\w*)\s*\.\s*FullName\b/g;
+const CS_FULLNAME_T = /\b[A-Za-z_]\w*\s*\.\s*FullName\b/;
+const CS_NON_ARCHIVE_DECL = /\b(?:FileInfo|DirectoryInfo)\??\s+([A-Za-z_]\w*)\b/g;
+const CS_NON_ARCHIVE_ASSIGN = /\b([A-Za-z_]\w*)\s*(?<![!=<>])=(?![=>])\s*new\s+(?:FileInfo|DirectoryInfo)\s*\(/g;
 const CS_GETFILENAME = /\bPath\s*\.\s*GetFileName\s*\(/;
 const CS_STR_LIT = /^@?"[^"]*"$/;
-const CS_VAR_ASSIGN = /(?:\b(?:var|string|readonly\s+string)\s+)?([A-Za-z_]\w*)\s*(?<![!=<>])=(?![=>])\s*([^;\n]+)/g;
+const CS_VAR_ASSIGN = /(?:\b(?:var|readonly\s+string\??|string\??)\s+)?([A-Za-z_]\w*)\s*(?<![!=<>])=(?![=>])\s*([^;\n]+)/g;
 const TFM_TAG = /<TargetFrameworks?\b[^>]*>([^<]+)<\/TargetFrameworks?>/gi;
 const DOTNET_MODERN = /^net(\d+)\.(\d+)(?:-.*)?$/i;
 const DOTNET_LEGACY = /^(?:net[1-4]\d{1,2}|netcoreapp\d+(?:\.\d+)*)(?:-.*)?$/i;
@@ -86,7 +121,7 @@ const CALLBACK_CALL = /\.(?:forEach|map|flatMap|filter|reduce|each|on|once|then|
 const FUNC_START = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\b/;
 const JS_REGEX_KW = new Set(["return", "case", "throw", "typeof", "void", "delete", "in", "instanceof", "of", "new", "yield", "await", "else", "do"]);
 const JS_REGEX_CHARS = new Set("=(,[{!&|?:;~+-*%^<>");
-const BRACE_TOP_ARCHIVE = /(?:\.\s*(?:extractAllTo|extractAllToAsync|extractEntryTo|ExtractToFile)\s*\(|->\s*extractTo\s*\(|\bZipFile\s*\.\s*ExtractToDirectory\s*\(|\bunzipper\s*\.\s*Extract\s*\(|\btar\s*\.\s*(?:x|extract)\s*\()/i;
+const BRACE_TOP_ARCHIVE = /(?:\.\s*(?:extractAllTo|extractAllToAsync|extractEntryTo|ExtractToFile)\s*\(|->\s*extractTo\s*\(|\b(?:file_put_contents|fopen|copy|writeFileSync|writeFile|createWriteStream)\s*\(|\bFile\s*\.\s*(?:WriteAllBytes(?:Async)?|WriteAllText(?:Async)?|Create|OpenWrite)\s*\(|\bnew\s+FileStream\s*\(|\bZipFile\s*\.\s*ExtractToDirectory\s*\(|\bunzipper\s*\.\s*Extract\s*\(|\btar\s*\.\s*(?:x|extract)\s*\()/i;
 
 // --- Lexical utilities ----------------------------------------------------------------------
 
@@ -119,6 +154,11 @@ const mask = (c: string[], s: number, e: number): void => {
 
 const mentionsAny = (expr: string, names: Set<string>): boolean => {
   for (const v of names) if (new RegExp(`\\b${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(expr)) return true;
+  return false;
+};
+
+const mentionsPhpVar = (expr: string, names: Set<string>): boolean => {
+  for (const v of names) if (new RegExp(`${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\w)`).test(expr)) return true;
   return false;
 };
 
@@ -640,6 +680,28 @@ function refineBrace(st: ZipSlipFileState, lineNo: number, patterns: Array<[RegE
   return found ? (isHigh ? "high" : "moderate") : null;
 }
 
+function csHasArchiveFullname(expr: string, nonArchiveVars: Set<string>): boolean {
+  for (const m of expr.matchAll(CS_FULLNAME)) {
+    if (!nonArchiveVars.has(m[1])) return true;
+  }
+  return false;
+}
+
+function csharpPathVars(blockText: string): { tainted: Set<string>; safe: Set<string>; nonArchiveVars: Set<string> } {
+  const nonArchiveVars = new Set<string>();
+  for (const m of blockText.matchAll(CS_NON_ARCHIVE_DECL)) nonArchiveVars.add(m[1]);
+  for (const m of blockText.matchAll(CS_NON_ARCHIVE_ASSIGN)) nonArchiveVars.add(m[1]);
+  const tainted = new Set<string>(), safe = new Set<string>();
+  for (const am of blockText.matchAll(CS_VAR_ASSIGN)) {
+    const v = am[1], rhs = am[2].trim();
+    if (CS_GETFILENAME.test(rhs)) { tainted.delete(v); safe.add(v); }
+    else if (csHasArchiveFullname(rhs, nonArchiveVars)) { safe.delete(v); tainted.add(v); }
+    else if (tainted.size && mentionsAny(rhs, tainted)) { safe.delete(v); tainted.add(v); }
+    else if (safe.size && mentionsAny(rhs, safe)) { tainted.delete(v); safe.add(v); }
+  }
+  return { tainted, safe, nonArchiveVars };
+}
+
 function refineCsharp(st: ZipSlipFileState, lineNo: number, opts: ZipSlipRefineOptions): "high" | "moderate" | null {
   const [ls, le] = lineBounds(st.codeOnly, st.starts, lineNo);
   const lineCode = st.codeOnly.slice(ls, le);
@@ -652,16 +714,10 @@ function refineCsharp(st: ZipSlipFileState, lineNo: number, opts: ZipSlipRefineO
     const target = args[0];
     const [blockT, codeB] = braceBlock(st, pos);
     if (hasGuard(codeB, "csharp")) continue;
-    const tainted = new Set<string>(), safe = new Set<string>();
-    for (const am of blockT.matchAll(CS_VAR_ASSIGN)) {
-      const v = am[1], rhs = am[2].trim();
-      if (CS_GETFILENAME.test(rhs)) { tainted.delete(v); safe.add(v); }
-      else if (CS_FULLNAME.test(rhs)) { safe.delete(v); tainted.add(v); }
-      else if (tainted.size && mentionsAny(rhs, tainted)) { safe.delete(v); tainted.add(v); }
-      else if (safe.size && mentionsAny(rhs, safe)) { tainted.delete(v); safe.add(v); }
-    }
-    if (mentionsAny(target, safe) && !CS_FULLNAME.test(target)) continue;
-    if (!(CS_FULLNAME.test(target) || mentionsAny(target, tainted)) && CS_STR_LIT.test(target)) continue;
+    const { tainted, safe, nonArchiveVars } = csharpPathVars(blockT);
+    const hasArchiveFullname = csHasArchiveFullname(target, nonArchiveVars);
+    if (mentionsAny(target, safe) && !hasArchiveFullname) continue;
+    if (!(hasArchiveFullname || mentionsAny(target, tainted)) && CS_STR_LIT.test(target)) continue;
     found = true;
     isHigh = isHigh || isUpload("csharp", `${lineCode}\n${st.codeOnly.slice(pos, close + 1)}`, codeB, blockT);
   }
@@ -670,6 +726,274 @@ function refineCsharp(st: ZipSlipFileState, lineNo: number, opts: ZipSlipRefineO
     if (sev !== null) { found = true; isHigh = isHigh || sev === "high"; }
   }
   return found ? (isHigh ? "high" : "moderate") : null;
+}
+
+// --- Manual entry-loop extraction scanners --------------------------------------------------
+
+export interface ZipSlipManualMatch {
+  line: number;
+  severity: "high" | "moderate";
+}
+
+function pyExtractOpenMode(args: string[], modePos = 1): string | null {
+  for (const arg of args.slice(modePos)) {
+    const kw = /^mode\s*=\s*(.+)$/.exec(arg);
+    if (kw) return kw[1].trim();
+  }
+  return args.length > modePos ? args[modePos].trim() : null;
+}
+
+function pyIsWriteOpenMode(args: string[], modePos = 1): boolean {
+  const modeArg = pyExtractOpenMode(args, modePos);
+  if (!modeArg) return false;
+  const m = PY_OPEN_MODE_LIT.exec(modeArg);
+  return Boolean(m && /[wxa+]/.test(m[1]));
+}
+
+function pyJoinUsesEntryVar(expr: string, entryVars: Set<string>): boolean {
+  if (!entryVars.size) return false;
+  const alt = [...entryVars].sort().map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const re = new RegExp(
+    `(?:\\b(?:os\\s*\\.\\s*path\\s*\\.\\s*)?join\\s*\\([^)\\n]*\\b(?:${alt})\\b|` +
+    `\\b(?:Path|PurePath|PosixPath|WindowsPath)\\s*\\([^)\\n]*\\b(?:${alt})\\b|` +
+    `\\.joinpath\\s*\\([^)\\n]*\\b(?:${alt})\\b|` +
+    `(?:[fF][rRbB]?|[rRbB][fF])['"][^'"\\n]*\\{[^}\\n]*\\b(?:${alt})\\b|` +
+    `[+/]\\s*(?:${alt})\\b)`,
+  );
+  return re.test(expr);
+}
+
+function pyExprUsesMemberPath(expr: string, entryVars: Set<string>, pathVars: Set<string>, allowBareEntry = false): boolean {
+  if (PY_BASENAME.test(expr)) return false;
+  if (mentionsAny(expr, pathVars) || PY_MEMBER_PATH.test(expr) || pyJoinUsesEntryVar(expr, entryVars)) return true;
+  if (allowBareEntry) {
+    const trimmed = expr.trim();
+    return entryVars.has(trimmed) || PY_MEMBER_PROP_FULL.test(trimmed);
+  }
+  return false;
+}
+
+function pyTaintedVars(blockText: string): { pathVars: Set<string>; entryVars: Set<string> } {
+  const entryVars = new Set<string>(), pathVars = new Set<string>();
+  for (const m of blockText.matchAll(PY_NAMELIST_LOOP)) entryVars.add(m[1]);
+  for (const m of blockText.matchAll(PY_VAR_ASSIGN)) {
+    const name = m[1], rhs = m[2].trim();
+    if (PY_BASENAME.test(rhs)) { entryVars.delete(name); pathVars.delete(name); }
+    else if (pyExprUsesMemberPath(rhs, entryVars, pathVars, false)) { entryVars.delete(name); pathVars.add(name); }
+    else if (PY_MEMBER_PROP.test(rhs)) entryVars.add(name);
+  }
+  return { pathVars, entryVars };
+}
+
+function pyHandleBoundToTaintedNonliteralOpen(
+  blockText: string,
+  dst: string,
+  entryVars: Set<string>,
+  pathVars: Set<string>,
+): boolean {
+  const escaped = dst.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const handleRe = new RegExp(`(?:^\\s*${escaped}\\s*=\\s*open\\s*\\(|(?<![.\\w])open\\s*\\()`, "gm");
+  for (const m of blockText.matchAll(handleRe)) {
+    const isWithForm = /^\s*open\s*\(/.test(m[0]);
+    const openIdx = (m.index ?? 0) + m[0].length - 1;
+    const [argsT, codeA, close] = balancedParens(blockText, blockText, openIdx);
+    if (isWithForm && !new RegExp(`^\\s+as\\s+${escaped}\\b`).test(blockText.slice(close + 1, close + 40))) {
+      continue;
+    }
+    const openArgs = splitArgs(argsT, codeA);
+    if (openArgs.length < 2) continue;
+    const modeArg = pyExtractOpenMode(openArgs, 1);
+    if (!modeArg || PY_OPEN_MODE_LIT.test(modeArg)) continue;
+    if (pyExprUsesMemberPath(openArgs[0], entryVars, pathVars, true)) return true;
+  }
+  return false;
+}
+
+function scanPythonManual(st: ZipSlipFileState): ZipSlipManualMatch[] {
+  if (!PY_ARCHIVE_CONTEXT.test(st.codeOnly)) return [];
+  const hits: ZipSlipManualMatch[] = [];
+  for (const m of st.codeOnly.matchAll(PY_MANUAL_WRITE)) {
+    const token = m[0], pos = m.index ?? 0;
+    const [argsT, codeA, close] = balancedParens(st.clean, st.codeOnly, pos + token.length - 1);
+    const args = splitArgs(argsT, codeA);
+    const lineNo = offsetToLine(st.starts, pos);
+    const [bStart, bEnd] = pyBlock(st.lines, lineNo);
+    const codeBlock = st.codeLines.slice(bStart, bEnd).join("\n");
+    if (hasGuard(codeBlock, "python")) continue;
+    const blockText = st.lines.slice(bStart, bEnd).join("\n");
+    const { pathVars, entryVars } = pyTaintedVars(blockText);
+
+    if (token.startsWith("open")) {
+      if (!args.length || !pyIsWriteOpenMode(args, 1)) continue;
+      if (!pyExprUsesMemberPath(args[0], entryVars, pathVars, true)) continue;
+    } else if (token.startsWith("shutil")) {
+      if (args.length < 2) continue;
+      const dst = args[1].trim();
+      const direct = pyExprUsesMemberPath(dst, entryVars, pathVars, true);
+      const indirect =
+        !direct &&
+        /^[A-Za-z_]\w*$/.test(dst) &&
+        pyHandleBoundToTaintedNonliteralOpen(blockText, dst, entryVars, pathVars);
+      if (!direct && !indirect) continue;
+    } else {
+      if (token.trimEnd().endsWith("open(") && !pyIsWriteOpenMode(args, 0)) continue;
+      const [ls] = lineBounds(st.clean, st.starts, lineNo);
+      const receiver = st.clean.slice(ls, pos).trim();
+      if (!pyExprUsesMemberPath(receiver, entryVars, pathVars, false)) continue;
+    }
+
+    const callCode = st.codeOnly.slice(pos, close + 1);
+    hits.push({ line: lineNo, severity: isUpload("python", callCode, codeBlock) ? "high" : "moderate" });
+  }
+  return hits;
+}
+
+function jsExprUsesEntryPath(
+  expr: string,
+  entryVars: Set<string>,
+  pathVars: Set<string>,
+  hasArchiveCtx: boolean,
+  allowBareStrong = false,
+): boolean {
+  if (JS_BASENAME.test(expr)) return false;
+  if (mentionsAny(expr, pathVars)) return true;
+  if (
+    JS_PATH_BUILD.test(expr) &&
+    (JS_ENTRY_STRONG.test(expr) || (hasArchiveCtx && JS_ENTRY_WEAK.test(expr)) || mentionsAny(expr, entryVars))
+  ) {
+    return true;
+  }
+  return allowBareStrong && JS_ENTRY_STRONG_FULL.test(expr.trim());
+}
+
+function jsTaintedVars(blockText: string, hasArchiveCtx: boolean): { pathVars: Set<string>; entryVars: Set<string> } {
+  const entryVars = new Set<string>(), pathVars = new Set<string>();
+  for (const m of blockText.matchAll(JS_VAR_ASSIGN)) {
+    const name = m[1], rhs = m[2].trim();
+    if (JS_BASENAME.test(rhs)) { entryVars.delete(name); pathVars.delete(name); }
+    else if (jsExprUsesEntryPath(rhs, entryVars, pathVars, hasArchiveCtx)) { entryVars.delete(name); pathVars.add(name); }
+    else if (JS_ENTRY_STRONG.test(rhs) || (hasArchiveCtx && JS_ENTRY_WEAK.test(rhs))) entryVars.add(name);
+  }
+  return { pathVars, entryVars };
+}
+
+function scanJsManual(st: ZipSlipFileState): ZipSlipManualMatch[] {
+  const fileHasArchiveCtx = JS_ARCHIVE_CONTEXT.test(st.clean);
+  const hits: ZipSlipManualMatch[] = [];
+  for (const m of st.codeOnly.matchAll(JS_WRITE_CALL)) {
+    const pos = m.index ?? 0;
+    const [argsT, codeA, close] = balancedParens(st.clean, st.codeOnly, pos + m[0].length - 1);
+    const args = splitArgs(argsT, codeA);
+    if (!args.length || !args[0] || JS_BASENAME.test(args[0])) continue;
+    const [blockT, codeB] = braceBlock(st, pos);
+    if (hasGuard(codeB, st.language)) continue;
+    const hasArchiveCtx = fileHasArchiveCtx || JS_ARCHIVE_CONTEXT.test(blockT);
+    const { pathVars, entryVars } = jsTaintedVars(blockT, hasArchiveCtx);
+    if (!jsExprUsesEntryPath(args[0], entryVars, pathVars, hasArchiveCtx, true)) continue;
+    const lineNo = offsetToLine(st.starts, pos);
+    const callCode = `${st.codeLines[lineNo - 1]}\n${st.codeOnly.slice(pos, close + 1)}`;
+    hits.push({ line: lineNo, severity: isUpload(st.language, callCode, codeB, blockT) ? "high" : "moderate" });
+  }
+  return hits;
+}
+
+function phpTaintedVars(blockText: string): { pathVars: Set<string>; entryVars: Set<string> } {
+  const entryVars = new Set<string>(), pathVars = new Set<string>();
+  for (const m of blockText.matchAll(PHP_VAR_ASSIGN)) {
+    const name = m[1], rhs = m[2].trim();
+    if (PHP_BASENAME.test(rhs)) { entryVars.delete(name); pathVars.delete(name); }
+    else if (PHP_ENTRY_NAME.test(rhs)) { entryVars.add(name); pathVars.add(name); }
+    else if ((entryVars.size && mentionsPhpVar(rhs, entryVars)) || (pathVars.size && mentionsPhpVar(rhs, pathVars))) {
+      pathVars.add(name);
+    }
+  }
+  return { pathVars, entryVars };
+}
+
+function scanPhpManual(st: ZipSlipFileState): ZipSlipManualMatch[] {
+  const hits: ZipSlipManualMatch[] = [];
+  for (const m of st.codeOnly.matchAll(PHP_MANUAL_WRITE)) {
+    const fn = m[1].toLowerCase(), pos = m.index ?? 0;
+    const [argsT, codeA, close] = balancedParens(st.clean, st.codeOnly, pos + m[0].length - 1);
+    const args = splitArgs(argsT, codeA);
+    let target: string;
+    if (fn === "copy") {
+      if (args.length < 2) continue;
+      target = args[1];
+    } else if (fn === "fopen") {
+      if (args.length < 2 || !PHP_WRITE_MODE.test(args[1].trim())) continue;
+      target = args[0];
+    } else {
+      if (!args.length || !args[0]) continue;
+      target = args[0];
+    }
+    if (PHP_BASENAME.test(target)) continue;
+    const [blockT, codeB] = braceBlock(st, pos);
+    if (hasGuard(codeB, "php")) continue;
+    const { pathVars, entryVars } = phpTaintedVars(blockT);
+    if (!PHP_ENTRY_NAME.test(target) && !mentionsPhpVar(target, pathVars) && !mentionsPhpVar(target, entryVars)) {
+      continue;
+    }
+    const lineNo = offsetToLine(st.starts, pos);
+    const callCode = `${st.codeLines[lineNo - 1]}\n${st.codeOnly.slice(pos, close + 1)}`;
+    hits.push({ line: lineNo, severity: isUpload("php", callCode, codeB, blockT) ? "high" : "moderate" });
+  }
+  return hits;
+}
+
+function scanCsharpManual(st: ZipSlipFileState): ZipSlipManualMatch[] {
+  if (!CS_ARCHIVE_CONTEXT.test(st.codeOnly)) return [];
+  const hits: ZipSlipManualMatch[] = [];
+  for (const m of st.codeOnly.matchAll(CS_MANUAL_WRITE)) {
+    const pos = m.index ?? 0;
+    const [argsT, codeA, close] = balancedParens(st.clean, st.codeOnly, pos + m[0].length - 1);
+    if (m[0].startsWith("new") && CS_FILESTREAM_READ_ONLY.test(codeA) && !CS_FILESTREAM_WRITE_ACCESS.test(codeA)) {
+      continue;
+    }
+    const args = splitArgs(argsT, codeA);
+    if (!args.length || !args[0] || CS_GETFILENAME.test(args[0])) continue;
+    const target = args[0];
+    const [blockT, codeB] = braceBlock(st, pos);
+    if (hasGuard(codeB, "csharp")) continue;
+    const { tainted, safe, nonArchiveVars } = csharpPathVars(blockT);
+    const hasArchiveFullname = csHasArchiveFullname(target, nonArchiveVars);
+    if (mentionsAny(target, safe) && !hasArchiveFullname) continue;
+    if (!hasArchiveFullname && !mentionsAny(target, tainted)) continue;
+    const lineNo = offsetToLine(st.starts, pos);
+    const callCode = `${st.codeLines[lineNo - 1]}\n${st.codeOnly.slice(pos, close + 1)}`;
+    hits.push({ line: lineNo, severity: isUpload("csharp", callCode, codeB, blockT) ? "high" : "moderate" });
+  }
+  return hits;
+}
+
+function hasManualCandidate(ruleId: string, content: string): boolean {
+  if (ruleId === "python-zip-slip") return PY_ARCHIVE_CONTEXT.test(content) && PY_MANUAL_WRITE_T.test(content);
+  if (ruleId === "js-zip-slip") return JS_WRITE_CALL_T.test(content) && (JS_ENTRY_STRONG.test(content) || JS_ARCHIVE_CONTEXT.test(content));
+  if (ruleId === "php-zip-slip") return PHP_ENTRY_NAME.test(content) && PHP_MANUAL_WRITE_T.test(content);
+  if (ruleId === "csharp-zip-slip") return CS_ARCHIVE_CONTEXT.test(content) && CS_MANUAL_WRITE_T.test(content) && CS_FULLNAME_T.test(content);
+  return false;
+}
+
+export function scanManualZipSlip(
+  ruleId: string,
+  language: string,
+  content: string,
+  options: ZipSlipRefineOptions = {},
+): ZipSlipManualMatch[] {
+  if (!ZIP_SLIP_RULE_IDS.has(ruleId) || !content || !hasManualCandidate(ruleId, content)) return [];
+  const st = options.state ?? createZipSlipFileState(language, content);
+  let raw: ZipSlipManualMatch[];
+  if (ruleId === "python-zip-slip") raw = scanPythonManual(st);
+  else if (ruleId === "js-zip-slip") raw = scanJsManual(st);
+  else if (ruleId === "php-zip-slip") raw = scanPhpManual(st);
+  else if (ruleId === "csharp-zip-slip") raw = scanCsharpManual(st);
+  else return [];
+  const byLine = new Map<number, "high" | "moderate">();
+  for (const hit of raw) {
+    const prev = byLine.get(hit.line);
+    if (prev === undefined || hit.severity === "high") byLine.set(hit.line, hit.severity);
+  }
+  return [...byLine.entries()].sort((a, b) => a[0] - b[0]).map(([line, severity]) => ({ line, severity }));
 }
 
 export function refineZipSlipFinding(
