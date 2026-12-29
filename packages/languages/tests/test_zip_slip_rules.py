@@ -1308,3 +1308,133 @@ def test_manual_zip_slip_respects_inline_ignore_and_scoped_rules(tmp_path: Path)
     pii_rules = load_rules_from_files(("pii.yaml",))
     scoped = scan_path(target, rules=pii_rules)
     assert not any(f.rule_id in ZIP_SLIP_RULES for f in scoped.findings)
+
+
+def test_python_manual_ignores_non_archive_iterators_with_archive_imports(tmp_path: Path) -> None:
+    target = tmp_path / "non_archive_iters.py"
+    target.write_text(
+        "import os\n"
+        "import tarfile\n"
+        "import zipfile\n"
+        "from pathlib import Path\n\n"
+        "class Exporter:\n"
+        "    def __init__(self, name: str) -> None:\n"
+        "        self.name = name\n\n"
+        "    def copy_scandir(self, src, dest):\n"
+        "        for entry in os.scandir(src):\n"
+        '            with open(os.path.join(dest, entry.name), "wb") as out:\n'
+        '                out.write(b"ok")\n\n'
+        "    def copy_iterdir(self, src, dest):\n"
+        "        for p in Path(src).iterdir():\n"
+        '            (Path(dest) / p.name).write_bytes(b"ok")\n'
+        "            target = Path(dest) / p.name\n"
+        '            target.write_text("ok")\n\n'
+        "    def copy_listdir(self, src, dest):\n"
+        "        for fname in os.listdir(src):\n"
+        '            with open(os.path.join(dest, fname), "wb") as out:\n'
+        '                out.write(b"ok")\n\n'
+        "    def save_self(self, dest):\n"
+        '        with open(os.path.join(dest, self.name), "wb") as out:\n'
+        '            out.write(b"ok")\n\n'
+        "    def mixed_reuse(self, archive, src, dest):\n"
+        "        with zipfile.ZipFile(archive) as zf:\n"
+        "            for name in zf.namelist():\n"
+        "                pass\n"
+        "        for p in Path(src).iterdir():\n"
+        '            (Path(dest) / p.name).write_bytes(b"ok")\n'
+        "        with tarfile.open(archive) as tf:\n"
+        "            for m in tf.getmembers():\n"
+        "                pass\n"
+        "        for m in os.scandir(src):\n"
+        '            with open(os.path.join(dest, m.name), "wb") as out:\n'
+        '                out.write(b"ok")\n\n'
+        "    def real_archive_write(self, archive, dest):\n"
+        "        with tarfile.open(archive) as tf:\n"
+        "            for m in tf:\n"
+        '                (Path(dest) / m.name).write_bytes(b"bad")\n'
+        "            members = tf.getmembers()\n"
+        "            for i, m2 in enumerate(members):\n"
+        '                with open(os.path.join(dest, m2.name), "wb") as out:\n'
+        '                    out.write(b"bad")\n',
+        encoding="utf-8",
+    )
+    findings = _zip_slip_findings(target)
+    assert [(f.line, f.severity) for f in findings] == [
+        (46, Severity.MEDIUM),
+        (49, Severity.MEDIUM),
+    ]
+
+
+def test_js_ts_manual_ignores_object_map_entries_and_readdir(tmp_path: Path) -> None:
+    with_imports = tmp_path / "mixed_archive.js"
+    with_imports.write_text(
+        "import fs from 'node:fs';\n"
+        "import path from 'node:path';\n"
+        "import AdmZip from 'adm-zip';\n"
+        "import JSZip from 'jszip';\n"
+        "import unzipper from 'unzipper';\n\n"
+        "function nonArchiveLoops(files, map, src, dest, dir, req, data) {\n"
+        "  for (const [k, file] of Object.entries(files)) {\n"
+        "    fs.writeFileSync(path.join(dir, file.name), data);\n"
+        "  }\n"
+        "  for (const [k, file] of map.entries()) {\n"
+        "    fs.writeFileSync(path.join(dir, file.name), data);\n"
+        "    fs.writeFileSync(path.join(dir, file.path), data);\n"
+        "  }\n"
+        "  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {\n"
+        "    fs.writeFileSync(path.join(dest, entry.name), data);\n"
+        "  }\n"
+        "  Object.entries(files).forEach(([k, file]) => {\n"
+        "    fs.writeFileSync(path.join(dir, file.name), data);\n"
+        "  });\n"
+        "  fs.readdirSync(src, { withFileTypes: true }).forEach((d) => {\n"
+        "    fs.writeFileSync(path.join(dest, d.name), data);\n"
+        "  });\n"
+        "  for (const [k, file] of Object.entries(req.files)) {\n"
+        "    fs.writeFileSync(path.join(dest, file.name), data);\n"
+        "  }\n"
+        "}\n\n"
+        "function reuseVar(zip, src, dest, data) {\n"
+        "  for (const e of zip.getEntries()) {\n"
+        "    void e;\n"
+        "  }\n"
+        "  for (const e of fs.readdirSync(src, { withFileTypes: true })) {\n"
+        "    fs.writeFileSync(path.join(dest, e.name), data);\n"
+        "  }\n"
+        "}\n\n"
+        "async function realArchiveLoops(buf, archivePath, dest) {\n"
+        "  const zip = await JSZip.loadAsync(buf);\n"
+        "  for (const [relPath, file] of Object.entries(zip.files)) {\n"
+        "    fs.writeFileSync(path.join(dest, file.name), 'x');\n"
+        "    fs.writeFileSync(path.join(dest, relPath), 'x');\n"
+        "  }\n"
+        "  zip.forEach((relPath, file) => {\n"
+        "    fs.writeFileSync(path.join(dest, file.name), 'x');\n"
+        "  });\n"
+        "  const directory = await unzipper.Open.file(archivePath);\n"
+        "  for (const entry of directory.files) {\n"
+        "    entry.stream().pipe(fs.createWriteStream(path.join(dest, entry.path)));\n"
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    without_imports = tmp_path / "plain_entries.js"
+    without_imports.write_text(
+        "import fs from 'node:fs';\n"
+        "import path from 'node:path';\n"
+        "for (const [k, file] of Object.entries(files)) {\n"
+        "  fs.writeFileSync(path.join(dir, file.name), data);\n"
+        "}\n"
+        "for (const [k, file] of map.entries()) {\n"
+        "  fs.writeFileSync(path.join(dir, file.path), data);\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    findings = _zip_slip_findings(tmp_path)
+    got = sorted((Path(f.file).name, f.line, f.severity) for f in findings)
+    assert got == [
+        ("mixed_archive.js", 41, Severity.MEDIUM),
+        ("mixed_archive.js", 42, Severity.MEDIUM),
+        ("mixed_archive.js", 45, Severity.MEDIUM),
+        ("mixed_archive.js", 49, Severity.MEDIUM),
+    ]

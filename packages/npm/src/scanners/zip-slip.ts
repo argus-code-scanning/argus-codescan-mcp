@@ -60,15 +60,21 @@ const PY_DOT_EXTRACT = /\.\s*(extractall|extract)\s*\(/g;
 const PY_UNPACK = /\b(?:shutil\s*\.\s*)?unpack_archive\s*\(/g;
 const PY_FILTER_ATTR = /^\s*(?:tarfile\s*\.\s*)?([A-Za-z_]\w*)\s*\.\s*extraction_filter\s*(?<![!=<>])=(?!=)\s*([^\n#;]+)/gm;
 const PY_TOP_ARCHIVE = /\.(?:extractall|extract|write_bytes|write_text)\s*\(|\bunpack_archive\s*\(|\bshutil\s*\.\s*copyfileobj\s*\(|(?<![.\w])open\s*\(/;
-const PY_ARCHIVE_CONTEXT = /\b(?:tarfile|zipfile|TarFile|ZipFile)\b|\.(?:getmembers|infolist|namelist|getnames)\s*\(/;
+const PY_ARCHIVE_CONTEXT = /\b(?:tarfile|zipfile|TarFile|ZipFile)\b|\.(?:getmembers|getmember|infolist|getinfo|namelist|getnames)\s*\(/;
 const PY_MANUAL_WRITE = /(?<![.\w])open\s*\(|\.\s*(?:write_bytes|write_text|open)\s*\(|\bshutil\s*\.\s*copyfileobj\s*\(/g;
 const PY_MANUAL_WRITE_T = /(?<![.\w])open\s*\(|\.\s*(?:write_bytes|write_text|open)\s*\(|\bshutil\s*\.\s*copyfileobj\s*\(/;
 const PY_BASENAME = /\b(?:os\s*\.\s*path\s*\.\s*)?basename\s*\(|\bPath\s*\([^)\n]*\)\s*\.\s*name\b/;
-const PY_MEMBER_PROP = /\b[A-Za-z_]\w*\.(?:name|filename)\b/;
-const PY_MEMBER_PROP_FULL = /^[A-Za-z_]\w*\.(?:name|filename)$/;
-const PY_MEMBER_PATH = /(?:\b(?:os\s*\.\s*path\s*\.\s*)?join\s*\([^)\n]*\b[A-Za-z_]\w*\.(?:name|filename)\b|\b(?:Path|PurePath|PosixPath|WindowsPath)\s*\([^)\n]*\b[A-Za-z_]\w*\.(?:name|filename)\b|\.joinpath\s*\([^)\n]*\b[A-Za-z_]\w*\.(?:name|filename)\b|(?:[fF][rRbB]?|[rRbB][fF])['"][^'"\n]*\{[^}\n]*\b[A-Za-z_]\w*\.(?:name|filename)\b|[+/]\s*[A-Za-z_]\w*\.(?:name|filename)\b)/;
-const PY_NAMELIST_LOOP = /^\s*(?:async\s+)?for\s+([A-Za-z_]\w*)\s+in\s+[^\n]*\.(?:namelist|getnames)\s*\(/gm;
-const PY_VAR_ASSIGN = /^\s*([A-Za-z_]\w*)(?:\s*:\s*[^=\n#]+)?\s*(?<![!=<>])=(?!=)\s*(.+)$/gm;
+const PY_MEMBER_TYPE_ANNOT = /\b([A-Za-z_]\w*)\s*:\s*(?:(?:tarfile|zipfile)\s*\.\s*)?(?:TarInfo|ZipInfo)\b/g;
+const PY_FOR_LOOP = /^\s*(?:async\s+)?for\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s+in\s+(.+)$/;
+const PY_WALRUS_MEMBER = /\(\s*([A-Za-z_]\w*)\s*:=\s*[^\n)]*\.(?:next|getmember|getinfo)\s*\(/;
+const PY_DIRECT_MEMBER_LIST = /\.(?:getmembers|infolist)\s*\([^)\n]*\)\s*$/;
+const PY_DIRECT_NAME_LIST = /\.(?:namelist|getnames)\s*\([^)\n]*\)\s*$/;
+const PY_DIRECT_MEMBER_OBJ = /\.(?:getmember|getinfo)\s*\(|\.(?:getmembers|infolist)\s*\([^)\n]*\)\s*\[/;
+const PY_DIRECT_MEMBER_PROP = /\.(?:getmember|getinfo)\s*\([^)\n]*\)\s*\.\s*(?:name|filename)\b/;
+const PY_DIRECT_MEMBER_PROP_FULL = /^[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*\.(?:getmember|getinfo)\s*\([^)\n]*\)\s*\.\s*(?:name|filename)$/;
+const PY_DIRECT_NAME_INDEX = /\.(?:namelist|getnames)\s*\([^)\n]*\)\s*\[/;
+const PY_WRAPPER_CALL = /^(?:enumerate|reversed|sorted|list|iter)\s*\((.+)\)\s*$/;
+const PY_VAR_ASSIGN = /^\s*([A-Za-z_]\w*)(?:\s*:\s*[^=\n#]+)?\s*(?<![!=<>])=(?!=)\s*(.+)$/;
 const PY_OPEN_MODE_LIT = /^[bruBRU]*['"]([^'"]+)['"]$/;
 const PY_TAR_NAMES = new Set(["tar", "tf", "tarf", "tar_file", "tarfile_obj", "tarball", "archive", "arc", "pkg_tar"]);
 const PY_ZIP_NAMES = new Set(["zf", "zipf", "zip_file", "zip_ref", "zipfile_obj", "archive", "arc", "pkg_zip"]);
@@ -82,12 +88,19 @@ const JS_TAR = /\btar\s*\.\s*(?:x|extract)\s*\(/g;
 const JS_PRESERVE = /\bpreservePaths\s*:\s*true\b/;
 const JS_WRITE_CALL = /(?:\b(?:fs(?:\s*\.\s*promises)?|fsPromises|fsp)\s*\.\s*|(?<![.\w$]))(?:writeFileSync|writeFile|createWriteStream)\s*\(/g;
 const JS_WRITE_CALL_T = /(?:\b(?:fs(?:\s*\.\s*promises)?|fsPromises|fsp)\s*\.\s*|(?<![.\w$]))(?:writeFileSync|writeFile|createWriteStream)\s*\(/;
-const JS_ARCHIVE_CONTEXT = /\b(?:unzipper|yauzl|jszip|JSZip|adm-zip|AdmZip)\b|\.(?:entries|getEntries|openReadStream|autodrain)\s*\(|\.on\s*\(\s*['"]entry['"]/;
+const JS_ARCHIVE_CONTEXT = /\b(?:unzipper|yauzl|jszip|JSZip|adm-zip|AdmZip|node-stream-zip|StreamZip|tar-stream)\b|\.(?:getEntries|getEntry|openReadStream|autodrain)\s*\(|\.(?:on|once)\s*\(\s*['"]entry['"]/;
+const JS_ARCHIVE_NAMES = new Set(["zip", "zf", "zipfile", "zipFile", "archive", "admZip", "jsZip", "jszip", "zipArchive", "tarArchive", "tarball"]);
+const JS_ARCHIVE_ASSIGN = /(?:^|[;{\n])\s*(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)(?:\s*:\s*[^=\n;]+)?\s*(?<![!=<>])=(?![=>])\s*(?:await\s+)?(?:new\s+(?:AdmZip|JSZip|StreamZip(?:\.async)?)|JSZip\s*\.\s*loadAsync|unzipper\s*\.\s*Open\s*\.\s*(?:file|buffer|url|s3)|StreamZip\s*\.\s*async)\s*\(/g;
+const JS_ARCHIVE_THEN = /(?:loadAsync|unzipper\s*\.\s*Open\s*\.\s*(?:file|buffer|url|s3))\s*\([^)]*\)\s*\.\s*then\s*\(\s*(?:async\s*)?\(?\s*([A-Za-z_$][\w$]*)/g;
 const JS_ENTRY_STRONG = /\b[A-Za-z_$][\w$]*\s*\.\s*(?:entryName|fileName)\b/;
 const JS_ENTRY_STRONG_FULL = /^[A-Za-z_$][\w$]*\s*\.\s*(?:entryName|fileName)$/;
-const JS_ENTRY_WEAK = /\b[A-Za-z_$][\w$]*\s*\.\s*(?:path|name)\b/;
+const JS_ENTRY_TYPE_ANNOT = /\b([A-Za-z_$][\w$]*)\s*:\s*(?:(?:AdmZip|JSZip|unzipper|yauzl)\s*\.\s*)?(?:IZipEntry|ZipEntry|JSZipObject|TarEntry)\b/g;
 const JS_PATH_BUILD = /\b(?:path\s*\.\s*)?(?:join|resolve)\s*\(|\+|`[^`]*\$\{/;
 const JS_BASENAME = /\b(?:path\s*\.\s*)?basename\s*\(/;
+const JS_FOR_HEAD = /\bfor\s+(?:await\s+)?\(/g;
+const JS_ON_ENTRY = /\.\s*(?:on|once)\s*\(\s*['"]entry['"]\s*,\s*(?:async\s*)?(?:function\s*\w*\s*)?\(?\s*([A-Za-z_$][\w$]*)/g;
+const JS_CALLBACK_HEAD = /\.\s*(?:forEach|map)\s*\(/g;
+const JS_DESTRUCTURE = /(?:^|[;{\n])\s*(?:const|let|var)\s*\{([^}\n]+)\}\s*=\s*([A-Za-z_$][\w$]*)\b/g;
 const JS_VAR_ASSIGN = /(?:^|[;{\n])\s*(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)(?:\s*:\s*[^=\n;]+)?\s*(?<![!=<>])=(?![=>])\s*([^;\n]+)/g;
 const PHP_EXTRACT_TO = /->\s*extractTo\s*\(/gi;
 const PHP_MANUAL_WRITE = /(?<![>:\w\\])\\?(file_put_contents|fopen|copy)\s*\(/gi;
@@ -154,6 +167,16 @@ const mask = (c: string[], s: number, e: number): void => {
 
 const mentionsAny = (expr: string, names: Set<string>): boolean => {
   for (const v of names) if (new RegExp(`\\b${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(expr)) return true;
+  return false;
+};
+
+const mentionsBareVar = (expr: string, names: Set<string>, js = false): boolean => {
+  if (!names.size) return false;
+  for (const v of names) {
+    const esc = v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = js ? new RegExp(`(?<![.\\w$])${esc}(?![\\w$])`) : new RegExp(`(?<![.\\w])${esc}\\b`);
+    if (re.test(expr)) return true;
+  }
   return false;
 };
 
@@ -452,7 +475,7 @@ const walkOut = (clean: string, o: number): boolean => {
   return !hdr || CONTROL_KW.test(hdr) || (CALLBACK_CALL.test(hdr) && !FUNC_START.test(hdr));
 };
 
-function braceBlock(st: ZipSlipFileState, pos: number): [string, string] {
+function braceBlockWithPrefix(st: ZipSlipFileState, pos: number): [string, string, string] {
   const enc = st.pairs.filter(([o, c]) => o < pos && pos < c).sort((a, b) => b[0] - a[0]);
   let chosen: [number, number] | null = null;
   for (const p of enc) {
@@ -471,7 +494,11 @@ function braceBlock(st: ZipSlipFileState, pos: number): [string, string] {
       if (!s || !s.startsWith(attr)) break;
       sLn--;
     }
-    return [st.lines.slice(sLn, eLn).join("\n"), st.codeLines.slice(sLn, eLn).join("\n")];
+    return [
+      st.lines.slice(sLn, eLn).join("\n"),
+      st.codeLines.slice(sLn, eLn).join("\n"),
+      st.clean.slice(st.starts[sLn], pos),
+    ];
   }
   const mc = [...st.lines], mCode = [...st.codeLines];
   for (const [o, c] of st.pairs) {
@@ -487,7 +514,15 @@ function braceBlock(st: ZipSlipFileState, pos: number): [string, string] {
     const paraCode = mCode.slice(prev[0], prev[1]).join("\n");
     if (!BRACE_TOP_ARCHIVE.test(paraCode) && !hasGuard(paraCode, st.language)) sLn = prev[0];
   }
-  return [mc.slice(sLn, eLn).join("\n"), mCode.slice(sLn, eLn).join("\n")];
+  const prefixHead = mc.slice(sLn, idx).join("\n");
+  const prefixTail = mc[idx].slice(0, Math.max(0, pos - st.starts[idx]));
+  const prefix = prefixHead ? `${prefixHead}\n${prefixTail}` : prefixTail;
+  return [mc.slice(sLn, eLn).join("\n"), mCode.slice(sLn, eLn).join("\n"), prefix];
+}
+
+function braceBlock(st: ZipSlipFileState, pos: number): [string, string] {
+  const [blockT, codeB] = braceBlockWithPrefix(st, pos);
+  return [blockT, codeB];
 }
 
 // --- .NET TargetFramework inspection --------------------------------------------------------
@@ -763,48 +798,167 @@ function pyJoinUsesEntryVar(expr: string, entryVars: Set<string>): boolean {
   return re.test(expr);
 }
 
-function pyExprUsesMemberPath(expr: string, entryVars: Set<string>, pathVars: Set<string>, allowBareEntry = false): boolean {
+function escRe(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function pyUnwrapIterable(iterable: string): string {
+  let cur = iterable.trimEnd();
+  if (cur.endsWith(":")) cur = cur.slice(0, -1).trim();
+  while (true) {
+    const m = PY_WRAPPER_CALL.exec(cur);
+    if (!m) break;
+    cur = m[1].trim();
+    const comma = cur.indexOf(",");
+    if (comma !== -1) cur = cur.slice(0, comma).trim();
+  }
+  return cur;
+}
+
+function pyExprIsMemberProp(expr: string, memberVars: Set<string>): boolean {
+  if (PY_DIRECT_MEMBER_PROP.test(expr)) return true;
+  if (!memberVars.size) return false;
+  const alt = [...memberVars].sort().map(escRe).join("|");
+  return new RegExp(`(?<![.\\w])(?:${alt})\\s*\\.\\s*(?:name|filename)\\b`).test(expr);
+}
+
+function pyExprUsesMemberPath(
+  expr: string,
+  memberVars: Set<string>,
+  entryVars: Set<string>,
+  pathVars: Set<string>,
+  allowBareEntry = false,
+): boolean {
   if (PY_BASENAME.test(expr)) return false;
-  if (mentionsAny(expr, pathVars) || PY_MEMBER_PATH.test(expr) || pyJoinUsesEntryVar(expr, entryVars)) return true;
+  if (mentionsBareVar(expr, pathVars)) return true;
+  const parts: string[] = [
+    "[A-Za-z_]\\w*(?:\\s*\\.\\s*[A-Za-z_]\\w*)*\\.(?:getmember|getinfo)\\s*\\([^)\\n]*\\)\\s*\\.\\s*(?:name|filename)\\b",
+  ];
+  if (entryVars.size) {
+    const alt = [...entryVars].sort().map(escRe).join("|");
+    parts.push(`(?<![.\\w])(?:${alt})\\b`);
+  }
+  if (memberVars.size) {
+    const alt = [...memberVars].sort().map(escRe).join("|");
+    parts.push(`(?<![.\\w])(?:${alt})\\s*\\.\\s*(?:name|filename)\\b`);
+  }
+  const tok = `(?:${parts.join("|")})`;
+  const joinRe = new RegExp(
+    `(?:\\b(?:os\\s*\\.\\s*path\\s*\\.\\s*)?join\\s*\\([^)\\n]*${tok}|` +
+      `\\b(?:Path|PurePath|PosixPath|WindowsPath)\\s*\\([^)\\n]*${tok}|` +
+      `\\.joinpath\\s*\\([^)\\n]*${tok}|` +
+      `(?:[fF][rRbB]?|[rRbB][fF])['"][^'"\\n]*\\{[^}\\n]*${tok}|` +
+      `[+/]\\s*${tok})`,
+  );
+  if (joinRe.test(expr)) return true;
   if (allowBareEntry) {
     const trimmed = expr.trim();
-    return entryVars.has(trimmed) || PY_MEMBER_PROP_FULL.test(trimmed);
+    if (entryVars.has(trimmed) || PY_DIRECT_MEMBER_PROP_FULL.test(trimmed)) return true;
+    if (memberVars.size) {
+      const alt = [...memberVars].sort().map(escRe).join("|");
+      return new RegExp(`^(?:${alt})\\s*\\.\\s*(?:name|filename)$`).test(trimmed);
+    }
   }
   return false;
 }
 
-function pyTaintedVars(blockText: string): { pathVars: Set<string>; entryVars: Set<string> } {
-  const entryVars = new Set<string>(), pathVars = new Set<string>();
-  for (const m of blockText.matchAll(PY_NAMELIST_LOOP)) entryVars.add(m[1]);
-  for (const m of blockText.matchAll(PY_VAR_ASSIGN)) {
-    const name = m[1], rhs = m[2].trim();
-    if (PY_BASENAME.test(rhs)) { entryVars.delete(name); pathVars.delete(name); }
-    else if (pyExprUsesMemberPath(rhs, entryVars, pathVars, false)) { entryVars.delete(name); pathVars.add(name); }
-    else if (PY_MEMBER_PROP.test(rhs)) entryVars.add(name);
+function pyIsTarIterable(st: ZipSlipFileState, expr: string, memberListVars: Set<string>): boolean {
+  if (PY_DIRECT_MEMBER_LIST.test(expr) || PY_TAR_OPEN_T.test(expr)) return true;
+  if (!/^[A-Za-z_]\w*$/.test(expr)) return false;
+  return memberListVars.has(expr) || st.pyTarVars.has(expr) || (st.pyHasTarfile && PY_TAR_NAMES.has(expr));
+}
+
+function pyTaintedVars(
+  st: ZipSlipFileState,
+  blockLines: string[],
+  relLine: number,
+): { pathVars: Set<string>; entryVars: Set<string>; memberVars: Set<string> } {
+  const prefixLines = blockLines.slice(0, relLine + 1);
+  const prefixText = prefixLines.join("\n");
+  const memberVars = new Set<string>();
+  for (const m of prefixText.matchAll(PY_MEMBER_TYPE_ANNOT)) memberVars.add(m[1]);
+  const entryVars = new Set<string>();
+  const pathVars = new Set<string>();
+  const memberListVars = new Set<string>();
+  const namelistVars = new Set<string>();
+
+  for (let idx = 0; idx < prefixLines.length; idx++) {
+    const line = prefixLines[idx];
+    const loopM = PY_FOR_LOOP.exec(line);
+    if (loopM) {
+      const targets = loopM[1].split(",").map((s) => s.trim()).filter(Boolean);
+      const iterable = pyUnwrapIterable(loopM[2]);
+      if (pyIsTarIterable(st, iterable, memberListVars)) {
+        for (const v of targets) { entryVars.delete(v); pathVars.delete(v); }
+        memberVars.add(targets[targets.length - 1]);
+      } else if (PY_DIRECT_NAME_LIST.test(iterable) || namelistVars.has(iterable)) {
+        for (const v of targets) { memberVars.delete(v); pathVars.delete(v); }
+        entryVars.add(targets[targets.length - 1]);
+      } else {
+        for (const v of targets) { memberVars.delete(v); entryVars.delete(v); pathVars.delete(v); }
+      }
+      continue;
+    }
+
+    const walrusM = PY_WALRUS_MEMBER.exec(line);
+    if (walrusM) {
+      const v = walrusM[1];
+      entryVars.delete(v); pathVars.delete(v); memberVars.add(v);
+    }
+
+    if (idx >= relLine) continue;
+
+    const assignM = PY_VAR_ASSIGN.exec(line);
+    if (!assignM) continue;
+    const name = assignM[1], rhs = assignM[2].trim();
+    const isTarNext = [...st.pyTarVars].some((v) => new RegExp(`(?<![.\\w])${escRe(v)}\\s*\\.\\s*next\\s*\\(`).test(rhs));
+    const isMemberListIdx = [...memberListVars].some((v) => new RegExp(`(?<![.\\w])${escRe(v)}\\s*\\[`).test(rhs));
+    const isNameListIdx = [...namelistVars].some((v) => new RegExp(`(?<![.\\w])${escRe(v)}\\s*\\[`).test(rhs));
+
+    if (PY_BASENAME.test(rhs)) {
+      memberVars.delete(name); entryVars.delete(name); pathVars.delete(name);
+      memberListVars.delete(name); namelistVars.delete(name);
+    } else if (PY_DIRECT_MEMBER_LIST.test(rhs)) {
+      memberVars.delete(name); entryVars.delete(name); pathVars.delete(name);
+      memberListVars.add(name);
+    } else if (PY_DIRECT_NAME_LIST.test(rhs)) {
+      memberVars.delete(name); entryVars.delete(name); pathVars.delete(name);
+      namelistVars.add(name);
+    } else if (PY_DIRECT_MEMBER_OBJ.test(rhs) || isTarNext || isMemberListIdx || memberVars.has(rhs)) {
+      entryVars.delete(name); pathVars.delete(name); memberVars.add(name);
+    } else if (pyExprUsesMemberPath(rhs, memberVars, entryVars, pathVars, false)) {
+      memberVars.delete(name); entryVars.delete(name); pathVars.add(name);
+    } else if (pyExprIsMemberProp(rhs, memberVars) || PY_DIRECT_NAME_INDEX.test(rhs) || isNameListIdx || mentionsBareVar(rhs, entryVars)) {
+      memberVars.delete(name); pathVars.delete(name); entryVars.add(name);
+    } else {
+      memberVars.delete(name); entryVars.delete(name); pathVars.delete(name);
+      memberListVars.delete(name); namelistVars.delete(name);
+    }
   }
-  return { pathVars, entryVars };
+  return { pathVars, entryVars, memberVars };
 }
 
 function pyHandleBoundToTaintedNonliteralOpen(
-  blockText: string,
+  blockPrefix: string,
   dst: string,
+  memberVars: Set<string>,
   entryVars: Set<string>,
   pathVars: Set<string>,
 ): boolean {
-  const escaped = dst.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = escRe(dst);
   const handleRe = new RegExp(`(?:^\\s*${escaped}\\s*=\\s*open\\s*\\(|(?<![.\\w])open\\s*\\()`, "gm");
-  for (const m of blockText.matchAll(handleRe)) {
+  for (const m of blockPrefix.matchAll(handleRe)) {
     const isWithForm = /^\s*open\s*\(/.test(m[0]);
     const openIdx = (m.index ?? 0) + m[0].length - 1;
-    const [argsT, codeA, close] = balancedParens(blockText, blockText, openIdx);
-    if (isWithForm && !new RegExp(`^\\s+as\\s+${escaped}\\b`).test(blockText.slice(close + 1, close + 40))) {
+    const [argsT, codeA, close] = balancedParens(blockPrefix, blockPrefix, openIdx);
+    if (isWithForm && !new RegExp(`^\\s+as\\s+${escaped}\\b`).test(blockPrefix.slice(close + 1, close + 40))) {
       continue;
     }
     const openArgs = splitArgs(argsT, codeA);
     if (openArgs.length < 2) continue;
     const modeArg = pyExtractOpenMode(openArgs, 1);
     if (!modeArg || PY_OPEN_MODE_LIT.test(modeArg)) continue;
-    if (pyExprUsesMemberPath(openArgs[0], entryVars, pathVars, true)) return true;
+    if (pyExprUsesMemberPath(openArgs[0], memberVars, entryVars, pathVars, true)) return true;
   }
   return false;
 }
@@ -820,26 +974,27 @@ function scanPythonManual(st: ZipSlipFileState): ZipSlipManualMatch[] {
     const [bStart, bEnd] = pyBlock(st.lines, lineNo);
     const codeBlock = st.codeLines.slice(bStart, bEnd).join("\n");
     if (hasGuard(codeBlock, "python")) continue;
-    const blockText = st.lines.slice(bStart, bEnd).join("\n");
-    const { pathVars, entryVars } = pyTaintedVars(blockText);
+    const blockLines = st.lines.slice(bStart, bEnd);
+    const relLine = (lineNo - 1) - bStart;
+    const { pathVars, entryVars, memberVars } = pyTaintedVars(st, blockLines, relLine);
 
     if (token.startsWith("open")) {
       if (!args.length || !pyIsWriteOpenMode(args, 1)) continue;
-      if (!pyExprUsesMemberPath(args[0], entryVars, pathVars, true)) continue;
+      if (!pyExprUsesMemberPath(args[0], memberVars, entryVars, pathVars, true)) continue;
     } else if (token.startsWith("shutil")) {
       if (args.length < 2) continue;
       const dst = args[1].trim();
-      const direct = pyExprUsesMemberPath(dst, entryVars, pathVars, true);
+      const direct = pyExprUsesMemberPath(dst, memberVars, entryVars, pathVars, true);
       const indirect =
         !direct &&
         /^[A-Za-z_]\w*$/.test(dst) &&
-        pyHandleBoundToTaintedNonliteralOpen(blockText, dst, entryVars, pathVars);
+        pyHandleBoundToTaintedNonliteralOpen(blockLines.slice(0, relLine).join("\n"), dst, memberVars, entryVars, pathVars);
       if (!direct && !indirect) continue;
     } else {
       if (token.trimEnd().endsWith("open(") && !pyIsWriteOpenMode(args, 0)) continue;
       const [ls] = lineBounds(st.clean, st.starts, lineNo);
       const receiver = st.clean.slice(ls, pos).trim();
-      if (!pyExprUsesMemberPath(receiver, entryVars, pathVars, false)) continue;
+      if (!pyExprUsesMemberPath(receiver, memberVars, entryVars, pathVars, false)) continue;
     }
 
     const callCode = st.codeOnly.slice(pos, close + 1);
@@ -848,48 +1003,260 @@ function scanPythonManual(st: ZipSlipFileState): ZipSlipManualMatch[] {
   return hits;
 }
 
+function jsArchiveVars(st: ZipSlipFileState): Set<string> {
+  const vars = new Set<string>();
+  for (const m of st.clean.matchAll(JS_ARCHIVE_ASSIGN)) vars.add(m[1]);
+  for (const m of st.clean.matchAll(JS_ARCHIVE_THEN)) vars.add(m[1]);
+  return vars;
+}
+
+function jsIsArchiveRecv(recv: string, archiveVars: Set<string>, hasArchiveCtx: boolean): boolean {
+  return archiveVars.has(recv) || (hasArchiveCtx && JS_ARCHIVE_NAMES.has(recv));
+}
+
+function jsIsArchiveEntriesExpr(
+  expr: string,
+  archiveVars: Set<string>,
+  entryListVars: Set<string>,
+  hasArchiveCtx: boolean,
+): boolean {
+  let cleaned = expr.trim();
+  while (cleaned.startsWith("(") && cleaned.endsWith(")")) cleaned = cleaned.slice(1, -1).trim();
+  cleaned = cleaned.replace(/^await\s+/, "");
+  if (/\.\s*getEntries\s*\(\s*\)\s*$/.test(cleaned)) return true;
+  if (entryListVars.has(cleaned)) return true;
+  const m = /^([A-Za-z_$][\w$]*)\s*\.\s*(files|entries\s*\(\s*\))$/.exec(cleaned);
+  return Boolean(m && jsIsArchiveRecv(m[1], archiveVars, hasArchiveCtx));
+}
+
+function jsUnwrapObjectCall(expr: string, method: string): string | null {
+  const m = new RegExp(`^Object\\s*\\.\\s*${method}\\s*\\(([\\s\\S]+)\\)$`).exec(expr.trim());
+  return m ? m[1].trim() : null;
+}
+
+function jsExtractReceiver(text: string, dotPos: number): string {
+  let i = dotPos - 1;
+  while (i >= 0 && " \t\r\n".includes(text[i])) i--;
+  const end = i + 1;
+  let depth = 0;
+  const limit = Math.max(0, end - 160);
+  while (i >= limit) {
+    const ch = text[i];
+    if (")]}".includes(ch)) depth++;
+    else if ("([{".includes(ch)) {
+      if (depth === 0) break;
+      depth--;
+    } else if (depth === 0 && ";{}\n,=".includes(ch)) {
+      break;
+    }
+    i--;
+  }
+  return text.slice(i + 1, end).trim();
+}
+
+function jsExtractCallbackParams(text: string, openIdx: number): string[] {
+  let tail = text.slice(openIdx + 1, openIdx + 120).trimStart();
+  tail = tail.replace(/^(?:async\s+)?(?:function\s*[A-Za-z_$]*\s*)?/, "");
+  if (tail.startsWith("(")) {
+    const [paramsT] = balancedParens(tail, tail, 0);
+    return splitArgs(paramsT, paramsT);
+  }
+  const m = /^([A-Za-z_$][\w$]*)/.exec(tail);
+  return m ? [m[1]] : [];
+}
+
+function jsBindTuple(
+  param: string,
+  entryVars: Set<string>,
+  memberVars: Set<string>,
+  pathVars: Set<string>,
+  taint: boolean,
+): void {
+  const inner = param.trim();
+  if (inner.startsWith("[") && inner.endsWith("]")) {
+    const parts = inner.slice(1, -1).split(",").map((p) => p.trim().split(":", 1)[0].trim());
+    parts.forEach((name, idx) => {
+      if (!/^[A-Za-z_$][\w$]*$/.test(name)) return;
+      memberVars.delete(name); entryVars.delete(name); pathVars.delete(name);
+      if (taint) {
+        if (idx === 0) entryVars.add(name);
+        else if (idx === 1) memberVars.add(name);
+      }
+    });
+  } else if (/^[A-Za-z_$][\w$]*$/.test(inner)) {
+    memberVars.delete(inner); entryVars.delete(inner); pathVars.delete(inner);
+  }
+}
+
+function jsExprUsesWeakMemberProp(expr: string, memberVars: Set<string>): boolean {
+  if (!memberVars.size) return false;
+  const alt = [...memberVars].sort().map(escRe).join("|");
+  return new RegExp(`(?<![.\\w$])(?:${alt})\\s*\\.\\s*(?:path|name)\\b`).test(expr);
+}
+
 function jsExprUsesEntryPath(
   expr: string,
+  memberVars: Set<string>,
   entryVars: Set<string>,
   pathVars: Set<string>,
-  hasArchiveCtx: boolean,
   allowBareStrong = false,
 ): boolean {
   if (JS_BASENAME.test(expr)) return false;
-  if (mentionsAny(expr, pathVars)) return true;
+  if (mentionsBareVar(expr, pathVars, true)) return true;
   if (
     JS_PATH_BUILD.test(expr) &&
-    (JS_ENTRY_STRONG.test(expr) || (hasArchiveCtx && JS_ENTRY_WEAK.test(expr)) || mentionsAny(expr, entryVars))
+    (JS_ENTRY_STRONG.test(expr) || jsExprUsesWeakMemberProp(expr, memberVars) || mentionsBareVar(expr, entryVars, true))
   ) {
     return true;
   }
-  return allowBareStrong && JS_ENTRY_STRONG_FULL.test(expr.trim());
+  if (allowBareStrong) {
+    const trimmed = expr.trim();
+    if (JS_ENTRY_STRONG_FULL.test(trimmed) || entryVars.has(trimmed)) return true;
+    if (memberVars.size) {
+      const alt = [...memberVars].sort().map(escRe).join("|");
+      return new RegExp(`^(?:${alt})\\s*\\.\\s*(?:path|name)$`).test(trimmed);
+    }
+  }
+  return false;
 }
 
-function jsTaintedVars(blockText: string, hasArchiveCtx: boolean): { pathVars: Set<string>; entryVars: Set<string> } {
-  const entryVars = new Set<string>(), pathVars = new Set<string>();
-  for (const m of blockText.matchAll(JS_VAR_ASSIGN)) {
-    const name = m[1], rhs = m[2].trim();
-    if (JS_BASENAME.test(rhs)) { entryVars.delete(name); pathVars.delete(name); }
-    else if (jsExprUsesEntryPath(rhs, entryVars, pathVars, hasArchiveCtx)) { entryVars.delete(name); pathVars.add(name); }
-    else if (JS_ENTRY_STRONG.test(rhs) || (hasArchiveCtx && JS_ENTRY_WEAK.test(rhs))) entryVars.add(name);
+function jsTaintedVars(
+  prefixT: string,
+  archiveVars: Set<string>,
+  hasArchiveCtx: boolean,
+): { pathVars: Set<string>; entryVars: Set<string>; memberVars: Set<string> } {
+  const memberVars = new Set<string>();
+  for (const m of prefixT.matchAll(JS_ENTRY_TYPE_ANNOT)) memberVars.add(m[1]);
+  const entryVars = new Set<string>(), pathVars = new Set<string>(), entryListVars = new Set<string>();
+
+  type Event = { pos: number; kind: "on_entry" | "for" | "cb" | "destr" | "assign"; m: RegExpMatchArray };
+  const events: Event[] = [];
+  for (const m of prefixT.matchAll(JS_ON_ENTRY)) events.push({ pos: m.index ?? 0, kind: "on_entry", m });
+  for (const m of prefixT.matchAll(JS_FOR_HEAD)) events.push({ pos: m.index ?? 0, kind: "for", m });
+  for (const m of prefixT.matchAll(JS_CALLBACK_HEAD)) events.push({ pos: m.index ?? 0, kind: "cb", m });
+  for (const m of prefixT.matchAll(JS_DESTRUCTURE)) events.push({ pos: m.index ?? 0, kind: "destr", m });
+  for (const m of prefixT.matchAll(JS_VAR_ASSIGN)) events.push({ pos: m.index ?? 0, kind: "assign", m });
+  events.sort((a, b) => a.pos - b.pos);
+
+  const clear = (name: string): void => {
+    memberVars.delete(name); entryVars.delete(name); pathVars.delete(name); entryListVars.delete(name);
+  };
+
+  for (const { kind, m } of events) {
+    if (kind === "on_entry") {
+      const v = m[1];
+      entryVars.delete(v); pathVars.delete(v); memberVars.add(v);
+    } else if (kind === "for") {
+      const [header] = balancedParens(prefixT, prefixT, (m.index ?? 0) + m[0].length - 1);
+      const hm = /^\s*(?:(?:const|let|var)\s+)?(\[[^\]]+\]|[A-Za-z_$][\w$]*)\s+(of|in)\s+([\s\S]+)$/.exec(header);
+      if (!hm) continue;
+      const lhs = hm[1].trim(), op = hm[2], rhs = hm[3].trim();
+      if (lhs.startsWith("[")) {
+        const inner = op === "of" ? jsUnwrapObjectCall(rhs, "entries") : null;
+        const taint = Boolean(inner && jsIsArchiveEntriesExpr(inner, archiveVars, entryListVars, hasArchiveCtx));
+        jsBindTuple(lhs, entryVars, memberVars, pathVars, taint);
+      } else {
+        clear(lhs);
+        if (op === "of") {
+          const rhsNorm = rhs.replace(/^await\s+/, "");
+          const valuesInner = jsUnwrapObjectCall(rhsNorm, "values");
+          const keysInner = jsUnwrapObjectCall(rhsNorm, "keys");
+          if (
+            jsIsArchiveEntriesExpr(rhsNorm, archiveVars, entryListVars, hasArchiveCtx) ||
+            (valuesInner && jsIsArchiveEntriesExpr(valuesInner, archiveVars, entryListVars, hasArchiveCtx)) ||
+            rhsNorm.includes("unzipper.Parse(") ||
+            archiveVars.has(rhsNorm)
+          ) {
+            memberVars.add(lhs);
+          } else if (keysInner && jsIsArchiveEntriesExpr(keysInner, archiveVars, entryListVars, hasArchiveCtx)) {
+            entryVars.add(lhs);
+          }
+        } else if (op === "in" && jsIsArchiveEntriesExpr(rhs, archiveVars, entryListVars, hasArchiveCtx)) {
+          entryVars.add(lhs);
+        }
+      }
+    } else if (kind === "cb") {
+      const recv = jsExtractReceiver(prefixT, m.index ?? 0);
+      const params = jsExtractCallbackParams(prefixT, (m.index ?? 0) + m[0].length - 1);
+      if (!params.length) continue;
+      const p0 = params[0].trim();
+      const entriesInner = jsUnwrapObjectCall(recv, "entries");
+      const valuesInner = jsUnwrapObjectCall(recv, "values");
+      const keysInner = jsUnwrapObjectCall(recv, "keys");
+      if (entriesInner !== null) {
+        const taint = jsIsArchiveEntriesExpr(entriesInner, archiveVars, entryListVars, hasArchiveCtx);
+        jsBindTuple(p0, entryVars, memberVars, pathVars, taint);
+      } else if (
+        jsIsArchiveEntriesExpr(recv, archiveVars, entryListVars, hasArchiveCtx) ||
+        (valuesInner !== null && jsIsArchiveEntriesExpr(valuesInner, archiveVars, entryListVars, hasArchiveCtx))
+      ) {
+        const p0Name = p0.split(":", 1)[0].trim();
+        if (/^[A-Za-z_$][\w$]*$/.test(p0Name)) { clear(p0Name); memberVars.add(p0Name); }
+      } else if (keysInner !== null && jsIsArchiveEntriesExpr(keysInner, archiveVars, entryListVars, hasArchiveCtx)) {
+        const p0Name = p0.split(":", 1)[0].trim();
+        if (/^[A-Za-z_$][\w$]*$/.test(p0Name)) { clear(p0Name); entryVars.add(p0Name); }
+      } else if (jsIsArchiveRecv(recv, archiveVars, hasArchiveCtx)) {
+        const p0Name = p0.split(":", 1)[0].trim();
+        if (/^[A-Za-z_$][\w$]*$/.test(p0Name)) { clear(p0Name); entryVars.add(p0Name); }
+        if (params.length >= 2) {
+          const p1Name = params[1].trim().split(":", 1)[0].trim();
+          if (/^[A-Za-z_$][\w$]*$/.test(p1Name)) { clear(p1Name); memberVars.add(p1Name); }
+        }
+      } else {
+        for (const p of params.slice(0, 2)) jsBindTuple(p, entryVars, memberVars, pathVars, false);
+      }
+    } else if (kind === "destr") {
+      const fields = m[1], src = m[2];
+      for (const part of fields.split(",")) {
+        const item = part.trim();
+        if (!item) continue;
+        const [propRaw, localRaw] = item.includes(":") ? item.split(":", 2) : [item, item];
+        const prop = propRaw.trim(), local = localRaw.split("=", 1)[0].trim();
+        if (!/^[A-Za-z_$][\w$]*$/.test(local)) continue;
+        clear(local);
+        if (memberVars.has(src) && ["path", "name", "entryName", "fileName"].includes(prop)) entryVars.add(local);
+      }
+    } else if (kind === "assign") {
+      const name = m[1], rhs = m[2].trim();
+      const filesIdx = /\b([A-Za-z_$][\w$]*)\s*\.\s*files\s*\[/.exec(rhs);
+      const isEntryListIdx = [...entryListVars].some((v) => new RegExp(`(?<![.\\w$])${escRe(v)}\\s*\\[`).test(rhs));
+      if (JS_BASENAME.test(rhs)) {
+        clear(name);
+      } else if (jsIsArchiveEntriesExpr(rhs, archiveVars, entryListVars, hasArchiveCtx)) {
+        clear(name); entryListVars.add(name);
+      } else if (
+        /\.\s*getEntry\s*\(/.test(rhs) ||
+        memberVars.has(rhs) ||
+        isEntryListIdx ||
+        Boolean(filesIdx && jsIsArchiveRecv(filesIdx[1], archiveVars, hasArchiveCtx))
+      ) {
+        clear(name); memberVars.add(name);
+      } else if (jsExprUsesEntryPath(rhs, memberVars, entryVars, pathVars)) {
+        clear(name); pathVars.add(name);
+      } else if (JS_ENTRY_STRONG.test(rhs) || jsExprUsesWeakMemberProp(rhs, memberVars) || mentionsBareVar(rhs, entryVars, true)) {
+        clear(name); entryVars.add(name);
+      } else {
+        clear(name);
+      }
+    }
   }
-  return { pathVars, entryVars };
+  return { pathVars, entryVars, memberVars };
 }
 
 function scanJsManual(st: ZipSlipFileState): ZipSlipManualMatch[] {
   const fileHasArchiveCtx = JS_ARCHIVE_CONTEXT.test(st.clean);
+  const archiveVars = jsArchiveVars(st);
   const hits: ZipSlipManualMatch[] = [];
   for (const m of st.codeOnly.matchAll(JS_WRITE_CALL)) {
     const pos = m.index ?? 0;
     const [argsT, codeA, close] = balancedParens(st.clean, st.codeOnly, pos + m[0].length - 1);
     const args = splitArgs(argsT, codeA);
     if (!args.length || !args[0] || JS_BASENAME.test(args[0])) continue;
-    const [blockT, codeB] = braceBlock(st, pos);
+    const [blockT, codeB, prefixT] = braceBlockWithPrefix(st, pos);
     if (hasGuard(codeB, st.language)) continue;
     const hasArchiveCtx = fileHasArchiveCtx || JS_ARCHIVE_CONTEXT.test(blockT);
-    const { pathVars, entryVars } = jsTaintedVars(blockT, hasArchiveCtx);
-    if (!jsExprUsesEntryPath(args[0], entryVars, pathVars, hasArchiveCtx, true)) continue;
+    const { pathVars, entryVars, memberVars } = jsTaintedVars(prefixT, archiveVars, hasArchiveCtx);
+    if (!jsExprUsesEntryPath(args[0], memberVars, entryVars, pathVars, true)) continue;
     const lineNo = offsetToLine(st.starts, pos);
     const callCode = `${st.codeLines[lineNo - 1]}\n${st.codeOnly.slice(pos, close + 1)}`;
     hits.push({ line: lineNo, severity: isUpload(st.language, callCode, codeB, blockT) ? "high" : "moderate" });
