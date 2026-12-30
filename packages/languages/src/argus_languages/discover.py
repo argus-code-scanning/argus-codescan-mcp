@@ -19,6 +19,7 @@ GENERATED_DART_SUFFIXES = (".g.dart", ".freezed.dart", ".gr.dart", ".mocks.dart"
 LanguageId = str
 
 EXT_MAP: dict[str, LanguageId] = {
+    ".plist": "plist",
     ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
     ".ts": "typescript", ".tsx": "typescript", ".mts": "typescript", ".cts": "typescript",
     ".py": "python", ".pyw": "python",
