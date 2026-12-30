@@ -22,6 +22,7 @@ from argus_languages.zip_slip import (
     ZIP_SLIP_RULE_IDS,
     ZipSlipFileState,
     refine_zip_slip_finding,
+    scan_manual_zip_slip,
 )
 
 TOOL_NAME = "argus-languages"
@@ -222,14 +223,14 @@ def _scan_content(
                 and rule.pattern.search(line)
             }
 
-        for i in sorted(matching_lines):
-            severity = rule.severity
-            confidence = rule.confidence
-            if rule.id in ZIP_SLIP_RULE_IDS:
-                if zip_slip_state is None:
-                    zip_slip_state = ZipSlipFileState.from_source(
-                        language, content, docstrings if language == "python" else None
-                    )
+        hit_items: list[tuple[int, Severity]]
+        if rule.id in ZIP_SLIP_RULE_IDS:
+            zip_slip_hits: dict[int, Severity] = {}
+            if matching_lines and zip_slip_state is None:
+                zip_slip_state = ZipSlipFileState.from_source(
+                    language, content, docstrings if language == "python" else None
+                )
+            for i in matching_lines:
                 refined = refine_zip_slip_finding(
                     rule.id,
                     i,
@@ -241,10 +242,32 @@ def _scan_content(
                     docstrings=docstrings if language == "python" else None,
                     state=zip_slip_state,
                 )
-                if refined is None:
+                if refined is not None:
+                    prev = zip_slip_hits.get(i)
+                    if prev is None or refined == Severity.HIGH:
+                        zip_slip_hits[i] = refined
+            for line_no, sev in scan_manual_zip_slip(
+                rule.id,
+                language,
+                content,
+                docstrings=docstrings if language == "python" else None,
+                state=zip_slip_state,
+            ):
+                if line_no in skip_docs:
                     continue
-                severity = refined
-                confidence = "high" if refined == Severity.HIGH else "medium"
+                prev = zip_slip_hits.get(line_no)
+                if prev is None or sev == Severity.HIGH:
+                    zip_slip_hits[line_no] = sev
+            hit_items = [(ln, zip_slip_hits[ln]) for ln in sorted(zip_slip_hits)]
+        else:
+            hit_items = [(i, rule.severity) for i in sorted(matching_lines)]
+
+        for i, severity in hit_items:
+            confidence = (
+                ("high" if severity == Severity.HIGH else "medium")
+                if rule.id in ZIP_SLIP_RULE_IDS
+                else rule.confidence
+            )
 
             marker = markers[i - 1]
             description = f"Language: {language}"

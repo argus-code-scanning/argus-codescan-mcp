@@ -21,6 +21,7 @@ import {
   type ZipSlipFileState,
   createZipSlipFileState,
   refineZipSlipFinding,
+  scanManualZipSlip,
 } from "./zip-slip.js";
 
 const SKIP_DIRS = new Set([
@@ -777,21 +778,39 @@ export async function runNativeSast(
         }
       }
 
-      for (const lineNumber of [...matchedLines].sort((a, b) => a - b)) {
-        let baseSeverity = rule.severity;
-        let baseConfidence: Confidence = rule.confidence ?? "medium";
-        if (ZIP_SLIP_RULE_IDS.has(rule.id)) {
+      let hitItems: Array<[number, Severity, Confidence]>;
+      if (ZIP_SLIP_RULE_IDS.has(rule.id)) {
+        const zipSlipHits = new Map<number, "high" | "moderate">();
+        if (matchedLines.size > 0) {
           zipSlipState ??= createZipSlipFileState(lang, content);
+        }
+        for (const lineNumber of matchedLines) {
           const refined = refineZipSlipFinding(rule.id, lineNumber, lang, content, {
             filePath: file,
             scanRoot: isDir ? target : dirname(target),
             csprojCache,
             state: zipSlipState,
           });
-          if (refined === null) continue;
-          baseSeverity = refined;
-          baseConfidence = refined === "high" ? "high" : "medium";
+          if (refined !== null) {
+            const prev = zipSlipHits.get(lineNumber);
+            if (prev === undefined || refined === "high") zipSlipHits.set(lineNumber, refined);
+          }
         }
+        for (const hit of scanManualZipSlip(rule.id, lang, content, { state: zipSlipState })) {
+          const prev = zipSlipHits.get(hit.line);
+          if (prev === undefined || hit.severity === "high") zipSlipHits.set(hit.line, hit.severity);
+        }
+        hitItems = [...zipSlipHits.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([ln, sev]) => [ln, sev, sev === "high" ? "high" : "medium"]);
+      } else {
+        const defaultConfidence: Confidence = rule.confidence ?? "medium";
+        hitItems = [...matchedLines]
+          .sort((a, b) => a - b)
+          .map((ln) => [ln, rule.severity, defaultConfidence]);
+      }
+
+      for (const [lineNumber, baseSeverity, baseConfidence] of hitItems) {
         const marker = markers[lineNumber - 1];
         let description = `Language: ${lang}`;
         if (marker && rule.inlineIgnore !== false && markerCovers(marker, rule.id)) {
