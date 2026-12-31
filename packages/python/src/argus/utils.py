@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from argus_languages.skipped import skipped_line
+
 from argus.models import ScanResult, ScanType, Severity
 
 logger = logging.getLogger(__name__)
@@ -251,6 +253,17 @@ def completion_line(verb: str, report_dict: dict[str, Any], min_severity: str) -
     )
 
 
+def skipped_note(report_dict: dict[str, Any]) -> str:
+    """One line naming the files the built-in scanners skipped; empty if there were none."""
+    return skipped_line(r.get("metadata") or {} for r in report_dict.get("results", []))
+
+
+def with_skipped_note(text: str, report_dict: dict[str, Any]) -> str:
+    """``text`` with the skipped-files line at the end, unchanged when nothing was skipped."""
+    note = skipped_note(report_dict)
+    return f"{text.rstrip()}\n\n{note}\n" if note else text
+
+
 def format_markdown_report(report_dict: dict[str, Any]) -> str:
     """Format an aggregated report dict as Markdown."""
     lines: list[str] = []
@@ -315,7 +328,7 @@ def format_markdown_report(report_dict: dict[str, Any]) -> str:
 
         lines.append("")
 
-    return "\n".join(lines)
+    return with_skipped_note("\n".join(lines), report_dict)
 
 
 def get_python_executable() -> str:

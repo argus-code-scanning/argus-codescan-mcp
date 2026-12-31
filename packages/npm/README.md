@@ -64,7 +64,8 @@ index, even when the working copy has later edits. `--base REF` includes changes
 from `REF...HEAD`, uncommitted changes and untracked files. The two selection
 options cannot be combined.
 
-Deleted files, symlinks, submodules and generated dependency directories are skipped.
+Deleted files, symlinks, submodules and generated dependency directories are skipped;
+the skipped symlinks and submodules are listed in the report.
 Selected files are copied into a temporary tree that is removed after the scanners
 finish, including when a scanner fails. Findings retain repository-relative paths.
 Existing scan output options apply, including automatic CSV output and `--no-csv`.

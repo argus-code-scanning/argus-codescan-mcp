@@ -44,6 +44,8 @@ from argus.utils import (
     hidden_findings_note,
     is_tool_available,
     refresh_report_summary,
+    skipped_note,
+    with_skipped_note,
 )
 
 _CLASSIFICATIONS = {"pii", "phi", "pci", "confidential", "public", "unset"}
@@ -606,6 +608,9 @@ def _print_table(report_dict: dict) -> None:
         print()
         for note in notes:
             print(f"  Note: {note}")
+    skipped = skipped_note(report_dict)
+    if skipped:
+        print(f"\n{skipped}")
     print()
 
 
@@ -754,7 +759,9 @@ def _emit(
             groups = group_findings_by_rule(filtered)
 
     if vibe is not None and fmt in {"markdown", "table"}:
-        text = format_vibe_markdown(vibe, str(filtered.get("target", "")))
+        text = with_skipped_note(
+            format_vibe_markdown(vibe, str(filtered.get("target", ""))), filtered
+        )
         fmt = "markdown"
     elif groups is not None and fmt == "json":
         text = json.dumps({**filtered, "rule_groups": groups}, indent=2)
@@ -762,7 +769,7 @@ def _emit(
         from argus.rule_groups import format_rule_groups_markdown, format_rule_groups_table
 
         render = format_rule_groups_table if fmt == "table" else format_rule_groups_markdown
-        text = render(groups, str(filtered.get("target", "")))
+        text = with_skipped_note(render(groups, str(filtered.get("target", ""))), filtered)
     elif fmt == "json":
         text = json.dumps(filtered, indent=2)
     elif fmt == "sarif":

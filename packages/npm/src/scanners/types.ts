@@ -1,3 +1,5 @@
+import type { SkipMetadata } from "./skipped.js";
+
 export type Severity = "critical" | "high" | "moderate" | "low" | "info";
 
 export interface Finding {
@@ -40,6 +42,8 @@ export interface ScanResult {
   projects?: string[];
   /** Findings silenced by argus-ignore comments (with their reasons). */
   suppressed?: { ruleId: string; file: string; line: number; reason: string }[];
+  /** Files the scan was expected to read but did not. Only set when there are any. */
+  metadata?: SkipMetadata;
 }
 
 export interface ScanReport {

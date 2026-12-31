@@ -8,6 +8,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from argus_languages.skipped import NOT_A_REGULAR_FILE, OUTSIDE_ROOT, SYMLINK, SkipLog
+
 from argus.utils import SKIP_SCAN_DIRS
 
 
@@ -94,11 +96,13 @@ def list_changed_files(
     staged: bool = False,
     base: str | None = None,
     include_untracked: bool = True,
+    skipped: SkipLog | None = None,
 ) -> tuple[Path, list[Path]]:
     """List existing changed files under the git root for ``start``.
 
-    Returns ``(repo_root, absolute_file_paths)``.
+    Returns ``(repo_root, absolute_file_paths)``. Changed files left out are added to ``skipped``.
     """
+    log = skipped if skipped is not None else SkipLog()
     repo_root = find_git_root(start)
     names: list[str] = []
 
@@ -126,14 +130,20 @@ def list_changed_files(
         seen.add(key)
         rel = Path(name)
         if _under_skip_dir(rel):
+            log.ignored += 1
             continue
         abs_path = (repo_root / rel).resolve()
         try:
             abs_path.relative_to(repo_root)
         except ValueError:
+            log.add(rel.as_posix(), OUTSIDE_ROOT)
             continue
         if abs_path.is_file():
             files.append(abs_path)
+        elif (repo_root / rel).is_symlink():
+            log.add(rel.as_posix(), SYMLINK)
+        elif abs_path.exists():  # a submodule; a file deleted since is not listed
+            log.add(rel.as_posix(), NOT_A_REGULAR_FILE)
 
     files.sort(key=lambda p: str(p).lower())
     return repo_root, files

@@ -18,6 +18,7 @@ from argus_languages.noise import (
     path_context,
 )
 from argus_languages.rules_loader import LoadedRule, load_rules_from_dir
+from argus_languages.skipped import UNREADABLE, SkipLog
 from argus_languages.zip_slip import (
     ZIP_SLIP_RULE_IDS,
     ZipSlipFileState,
@@ -884,8 +885,10 @@ def scan_path(target: str | Path, rules: list[LoadedRule] | None = None) -> Scan
         return result
 
     loaded = rules if rules is not None else load_rules_from_dir()
-    files = discover_files(path)
+    skipped = SkipLog()
+    files = discover_files(path, skipped)
     if not files:
+        result.metadata.update(skipped.to_metadata())
         result.errors.append(
             f"No scannable files found. Supported: {', '.join(SUPPORTED_LANGUAGES)}"
         )
@@ -897,11 +900,12 @@ def scan_path(target: str | Path, rules: list[LoadedRule] | None = None) -> Scan
     csproj_cache: dict[Path, bool] = {}
     scan_root = path if path.is_dir() else path.parent
     for scanned in files:
-        lang_counts[scanned.language] = lang_counts.get(scanned.language, 0) + 1
         try:
             content = scanned.path.read_text(encoding="utf-8", errors="replace")
         except OSError:
+            skipped.add(scanned.relative, UNREADABLE)
             continue
+        lang_counts[scanned.language] = lang_counts.get(scanned.language, 0) + 1
         result.findings.extend(
             _scan_content(
                 scanned.relative,
@@ -934,11 +938,12 @@ def scan_path(target: str | Path, rules: list[LoadedRule] | None = None) -> Scan
                 continue
             result.findings.append(finding)
 
-    result.metadata["files_scanned"] = len(files)
+    result.metadata["files_scanned"] = sum(lang_counts.values())
     if suppressed:
         result.metadata["suppressed_count"] = len(suppressed)
         result.metadata["suppressed"] = suppressed[:_MAX_SUPPRESSED_LISTED]
     result.metadata["languages"] = lang_counts
+    result.metadata.update(skipped.to_metadata())
     return result
 
 

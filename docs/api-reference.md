@@ -549,6 +549,27 @@ JUnit export: `argus scan all . --format junit -o argus-junit.xml --fail-on high
 
 Grouped by rule: `argus scan all . --group-by rule` prints one row per rule (highest severity, count, top three files with "+N more", and the fix), sorted by severity and then count, for `table`, `markdown` and `json`. JSON keeps the full report, `findings` included, and adds a `rule_groups` list next to it. `--fail-on` and the exit code are the same as without grouping. argus-codescan has the same option for `table` and `json` (the JSON key is `ruleGroups`). In MCP, pass `summary: true` to a scan tool.
 
+### Skipped files
+
+When the built-in scanners could not look at a file or folder, `table` and `markdown` output end with one line that says which and why (after 10 paths, "+N more"):
+
+```
+Skipped 3 paths (not scanned by the built-in scanners): link.py (symlink), src/a.py (unreadable), x/y/.../deep (too deep)
+```
+
+In JSON, each result that skipped something has `metadata.skipped_files`, a list of `{"path", "reason"}`, and `metadata.skipped_count`. `metadata.ignored_count` next to them counts the entries left out on purpose by the ignore lists (`node_modules`, hidden folders); those are not listed. Reports of scans that skipped nothing have none of these keys. Skipped files do not change the exit code.
+
+| Reason | Meaning |
+|--------|---------|
+| `unreadable` | The file or folder could not be opened (permissions, I/O error) |
+| `too-deep` | A folder more than 16 levels below the scan root; it was not entered |
+| `symlink` | Symbolic links are not followed |
+| `not-a-regular-file` | A FIFO, socket or device; in a review also a submodule or nested repository |
+| `outside-root` | Review only: a changed symlink that leads out of the repository |
+| `too-large` | PII scan only: a data file over 2 MB |
+
+argus-codescan uses the same reasons, depth limit and JSON keys. External tools (Semgrep, Gitleaks, Trivy, ...) choose their own files and are not covered. SARIF, JUnit and CSV output do not include skipped files.
+
 ### Changed-file scans (pull requests)
 
 `argus scan sast`, `argus scan secrets`, and the other file-based scan commands accept `--paths-file`. Each line is scanned on its own and the findings are merged into one report. `argus ci pr-paths` builds that list from `git diff` and falls back to a full scan when the diff is larger than `--limit` (default 50).

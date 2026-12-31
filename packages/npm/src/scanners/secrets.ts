@@ -3,6 +3,7 @@ import { lstatSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative } from "node:path";
 import { mapGitleaksSeverity } from "./severity.js";
+import { MAX_SCAN_DEPTH, SkipLog, isDirectoryLink, reportRoot } from "./skipped.js";
 import { isToolAvailable } from "./tools.js";
 import type { Finding, ScanResult } from "./types.js";
 
@@ -46,43 +47,58 @@ interface GitleaksFinding {
   Description?: string;
 }
 
-function walkFiles(dir: string, base: string, out: string[], depth = 0): void {
-  if (depth > 12) return;
+function isScannedName(name: string): boolean {
+  return SCAN_EXTENSIONS.has(extname(name).toLowerCase()) || name === ".env";
+}
+
+function walkFiles(dir: string, out: string[], skipped: SkipLog, depth = 0): void {
+  if (depth > MAX_SCAN_DEPTH) {
+    skipped.add(dir, "too-deep");
+    return;
+  }
   try {
     const root = lstatSync(dir);
-    if (root.isSymbolicLink()) return;
-    if (!root.isDirectory()) {
-      const name = basename(dir);
-      const ext = extname(name).toLowerCase();
-      if (SCAN_EXTENSIONS.has(ext) || name === ".env") out.push(dir);
+    if (root.isSymbolicLink()) {
+      skipped.add(dir, "symlink");
       return;
     }
-  } catch {
+    if (!root.isDirectory()) {
+      if (!isScannedName(basename(dir))) return;
+      if (root.isFile()) out.push(dir);
+      else skipped.add(dir, "not-a-regular-file");
+      return;
+    }
+  } catch (err) {
+    // A target that does not exist was not skipped.
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") skipped.add(dir, "unreadable");
     return;
   }
   let entries: string[];
   try {
     entries = readdirSync(dir);
   } catch {
+    skipped.add(dir, "unreadable");
     return;
   }
   for (const name of entries) {
-    if (SKIP_DIRS.has(name)) continue;
+    if (SKIP_DIRS.has(name)) {
+      skipped.ignored++;
+      continue;
+    }
     const full = join(dir, name);
     let st;
     try {
       st = lstatSync(full);
     } catch {
+      skipped.add(full, "unreadable");
       continue;
     }
-    if (st.isSymbolicLink()) continue;
-    if (st.isDirectory()) {
-      walkFiles(full, base, out, depth + 1);
-    } else {
-      const ext = extname(name).toLowerCase();
-      if (SCAN_EXTENSIONS.has(ext) || name === ".env") {
-        out.push(full);
-      }
+    if (st.isDirectory()) walkFiles(full, out, skipped, depth + 1);
+    else if (st.isSymbolicLink()) {
+      if (isDirectoryLink(full) || isScannedName(name)) skipped.add(full, "symlink");
+    } else if (isScannedName(name)) {
+      if (st.isFile()) out.push(full);
+      else skipped.add(full, "not-a-regular-file");
     }
   }
 }
@@ -97,13 +113,15 @@ export async function runPatternSecrets(target: string): Promise<ScanResult> {
   };
 
   const files: string[] = [];
-  walkFiles(target, target, files);
+  const skipped = new SkipLog(reportRoot(target));
+  walkFiles(target, files, skipped);
 
   for (const file of files) {
     let content: string;
     try {
       content = readFileSync(file, "utf8");
     } catch {
+      skipped.add(file, "unreadable");
       continue;
     }
     const rel = relative(lstatSync(target).isDirectory() ? target : dirname(target), file);
@@ -125,6 +143,7 @@ export async function runPatternSecrets(target: string): Promise<ScanResult> {
     }
   }
 
+  skipped.attach(result);
   return result;
 }
 

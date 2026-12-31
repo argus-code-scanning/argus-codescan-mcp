@@ -264,12 +264,25 @@ def apply_policy(
                 continue
             filtered.append(finding)
         result["findings"] = filtered
+        _drop_excluded_skips(result.get("metadata") or {}, policy.exclude_paths)
 
     notes = _apply_accepted_risks(report, policy.accepted_risks)
     if notes:
         report["policy_notes"] = notes
     refresh_report_summary(report)
     return report
+
+
+def _drop_excluded_skips(metadata: dict[str, Any], patterns: list[str]) -> None:
+    """A path the policy excludes was not expected to be scanned, so it is not listed as skipped."""
+    if not patterns or "skipped_files" not in metadata:
+        return
+    kept = [s for s in metadata["skipped_files"] if not _path_excluded(s["path"], patterns)]
+    if kept:
+        metadata.update(skipped_files=kept, skipped_count=len(kept))
+    else:
+        for key in ("skipped_files", "skipped_count", "ignored_count"):
+            metadata.pop(key, None)
 
 
 def _apply_accepted_risks(

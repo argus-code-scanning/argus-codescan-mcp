@@ -255,6 +255,15 @@ def sanitize_report(
     for result in out.get("results", []):
         if hash_paths and result.get("target"):
             result["target"] = _path_tag(str(result["target"]), key)
+        metadata = result.get("metadata") or {}
+        if hash_paths and metadata.get("skipped_files"):
+            result["metadata"] = {
+                **metadata,
+                "skipped_files": [
+                    {**item, "path": _path_tag(str(item["path"]), key)}
+                    for item in metadata["skipped_files"]
+                ],
+            }
         for finding in result.get("findings", []):
             for name, value in list(finding.items()):
                 if isinstance(value, str) and name not in STRUCTURAL_FIELDS:

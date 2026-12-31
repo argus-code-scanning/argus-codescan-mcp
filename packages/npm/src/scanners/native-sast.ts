@@ -3,7 +3,7 @@
  * Covers common issues in JS, TS, Python, Java, PHP, Go, Ruby without external tools.
  */
 
-import { closeSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from "node:fs";
+import { type Stats, closeSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import {
   IGNORE_HINT,
@@ -15,6 +15,7 @@ import {
   pathContext,
 } from "./noise.js";
 import { SHARED_RULES, type SharedRuleDef } from "./shared-rules.generated.js";
+import { MAX_SCAN_DEPTH, SkipLog, isDirectoryLink, reportRoot } from "./skipped.js";
 import type { Confidence, Finding, ScanResult, Severity } from "./types.js";
 import {
   ZIP_SLIP_RULE_IDS,
@@ -49,7 +50,7 @@ const SHEBANG_LANG: Record<string, string> = {
 const BUILD_OUTPUT = /\.(?:dll|pdb|class|exe|jar|so|o)$/i;
 
 /** Extensionless scripts (bin/deploy, scripts/setup) by their #! line. */
-function shebangLanguage(file: string): string | undefined {
+function shebangLanguage(file: string, onUnreadable?: () => void): string | undefined {
   try {
     const fd = openSync(file, "r");
     const head = Buffer.alloc(200);
@@ -58,6 +59,7 @@ function shebangLanguage(file: string): string | undefined {
     const m = SHEBANG.exec(head.subarray(0, n).toString("utf8"));
     return m ? SHEBANG_LANG[m[1]] : undefined;
   } catch {
+    onUnreadable?.();
     return undefined;
   }
 }
@@ -67,7 +69,7 @@ function isBuildOutput(dir: string): boolean {
   try {
     return readdirSync(dir).some((n) => n === "Debug" || n === "Release" || BUILD_OUTPUT.test(n));
   } catch {
-    return true;
+    return false; // the walk reports it as unreadable
   }
 }
 
@@ -590,14 +592,19 @@ function webServerLanguage(name: string, full?: string): string | undefined {
 }
 
 /** Language for a file name, or undefined when argus-native doesn't scan it. */
-function languageOf(name: string, full?: string): string | undefined {
+function languageOf(name: string, full?: string, onUnreadable?: () => void): string | undefined {
   if (name.toLowerCase() === "androidmanifest.xml") return "android-manifest";
   if (isSpringConfig(name)) return "spring-config";
   const webServer = webServerLanguage(name, full);
   if (webServer) return webServer;
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".")).toLowerCase() : "";
-  if (!ext && full) return shebangLanguage(full);
+  if (!ext && full) return shebangLanguage(full, onUnreadable);
   return EXT_LANG[ext];
+}
+
+/** Whether a file that was not opened could have been scanned; without an extension only its #! line would tell. */
+function mayBeScanned(name: string, full: string): boolean {
+  return !name.includes(".") || languageOf(name, full) !== undefined;
 }
 
 // Config files and templates only get rules written for them; generic code rules would misfire
@@ -616,39 +623,63 @@ const SHARED_DEFAULT_RULES = sharedRules(
 const SHARED_IDS = new Set(SHARED_DEFAULT_RULES.map((r) => r.id));
 const DEFAULT_RULES: Rule[] = [...RULES.filter((r) => !SHARED_IDS.has(r.id)), ...SHARED_DEFAULT_RULES];
 
-function walkFiles(dir: string, out: string[], depth = 0): void {
-  if (depth > 14) return;
+function addFile(name: string, full: string, st: Stats, out: string[], skipped: SkipLog): void {
+  // Opening a FIFO or a device can block the scan, so only regular files are read.
+  if (!st.isFile()) {
+    if (mayBeScanned(name, full)) skipped.add(full, "not-a-regular-file");
+    return;
+  }
+  if (languageOf(name, full, () => skipped.add(full, "unreadable"))) out.push(full);
+}
+
+function walkFiles(dir: string, out: string[], skipped: SkipLog, depth = 0): void {
+  if (depth > MAX_SCAN_DEPTH) {
+    skipped.add(dir, "too-deep");
+    return;
+  }
   try {
     const root = lstatSync(dir);
-    if (root.isSymbolicLink()) return;
-    if (!root.isDirectory()) {
-      if (languageOf(basename(dir), dir)) out.push(dir);
+    if (root.isSymbolicLink()) {
+      skipped.add(dir, "symlink");
       return;
     }
-  } catch {
+    if (!root.isDirectory()) {
+      addFile(basename(dir), dir, root, out, skipped);
+      return;
+    }
+  } catch (err) {
+    // A target that does not exist was not skipped.
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") skipped.add(dir, "unreadable");
     return;
   }
   let entries: string[];
   try {
     entries = readdirSync(dir);
   } catch {
+    skipped.add(dir, "unreadable");
     return;
   }
   for (const name of entries) {
-    if (SKIP_DIRS.has(name) || name.startsWith(".")) continue;
+    if (SKIP_DIRS.has(name) || name.startsWith(".")) {
+      skipped.ignored++;
+      continue;
+    }
     const full = join(dir, name);
-    if (name === "bin" && isBuildOutput(full)) continue;
     let st;
     try {
       st = lstatSync(full);
     } catch {
+      skipped.add(full, "unreadable");
       continue;
     }
-    if (st.isSymbolicLink()) continue;
-    if (st.isDirectory()) {
-      walkFiles(full, out, depth + 1);
+    if (st.isSymbolicLink()) {
+      if (isDirectoryLink(full) || mayBeScanned(name, full)) skipped.add(full, "symlink");
+    } else if (name === "bin" && isBuildOutput(full)) {
+      skipped.ignored++;
+    } else if (st.isDirectory()) {
+      walkFiles(full, out, skipped, depth + 1);
     } else {
-      if (languageOf(name, full)) out.push(full);
+      addFile(name, full, st, out, skipped);
     }
   }
 }
@@ -668,11 +699,13 @@ export async function runNativeSast(
   };
 
   const files: string[] = [];
-  walkFiles(target, files);
+  const skipped = new SkipLog(reportRoot(target));
+  walkFiles(target, files, skipped);
   const libraryFolders = new Map<string, boolean>();
   const csprojCache = new Map<string, boolean>();
 
   if (files.length === 0) {
+    skipped.attach(result);
     result.errors.push("No source files found to scan");
     return result;
   }
@@ -683,6 +716,7 @@ export async function runNativeSast(
     try {
       content = readFileSync(file, "utf8");
     } catch {
+      skipped.add(file, "unreadable");
       continue;
     }
     const lines = content.split("\n");
@@ -827,5 +861,6 @@ export async function runNativeSast(
     }
   }
 
+  skipped.attach(result);
   return result;
 }

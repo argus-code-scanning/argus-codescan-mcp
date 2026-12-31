@@ -26,6 +26,8 @@ argus-languages scan /path/to/project --format json
 argus-languages scan ./src/main.java
 ```
 
+Files it could not look at (unreadable, symlinks, more than 16 folders deep) are listed at the end of the output, and in `metadata.skipped_files` in JSON.
+
 ### Python API
 
 ```python

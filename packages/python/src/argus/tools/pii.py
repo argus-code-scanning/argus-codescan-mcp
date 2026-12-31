@@ -17,11 +17,13 @@ from __future__ import annotations
 
 import logging
 import os
+import stat
 from pathlib import Path
 
 from argus_languages.noise import path_context
 from argus_languages.rules_loader import load_rules_from_files
 from argus_languages.scanner import scan_path as _scan_path
+from argus_languages.skipped import NOT_A_REGULAR_FILE, TOO_LARGE, UNREADABLE, SkipLog
 
 from argus.models import Finding, ScanResult, ScanType, Severity
 from argus.tools.pci import _KNOWN_TEST_PANS, _PAN_RULE_ID, _SEV_MAP, _line_has_real_pan
@@ -88,11 +90,15 @@ def _is_data_file(path: Path) -> bool:
     return path.suffix.lower() in _DATA_SUFFIXES or name == ".env" or name.startswith(".env.")
 
 
-def _data_files(root: Path) -> list[Path]:
-    if root.is_file():
-        return [root] if _is_data_file(root) else []
+def _data_files(root: Path, skipped: SkipLog) -> list[Path]:
+    if not root.is_dir():
+        return [root] if root.exists() and _is_data_file(root) else []
     out: list[Path] = []
-    for dirpath, dirnames, filenames in os.walk(root):
+
+    def unreadable(error: OSError) -> None:
+        skipped.add(Path(error.filename).relative_to(root).as_posix(), UNREADABLE)
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=unreadable):
         dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
         for name in filenames:
             path = Path(dirpath) / name
@@ -201,13 +207,21 @@ async def run_pii_scan(target: str) -> ScanResult:
 
     # 2. Data files (fixtures, dumps, config) with the same rules.
     data_rules = [r for r in rules if r.id.startswith("pii-hardcoded") or r.id == _PAN_RULE_ID]
-    for path in _data_files(root):
+    skipped_files = SkipLog()
+    skipped_files.extend(native.metadata)
+    for path in _data_files(root, skipped_files):
         rel = path.relative_to(base).as_posix() if path != base else path.name
         try:
-            if path.stat().st_size > _MAX_FILE:
+            info = path.stat()
+            if not stat.S_ISREG(info.st_mode):
+                skipped_files.add(rel, NOT_A_REGULAR_FILE)
+                continue
+            if info.st_size > _MAX_FILE:
+                skipped_files.add(rel, TOO_LARGE)
                 continue
             lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
+            skipped_files.add(rel, UNREADABLE)
             continue
         context = path_context(rel) or ""
         for number, text in enumerate(lines, start=1):
@@ -249,6 +263,7 @@ async def run_pii_scan(target: str) -> ScanResult:
             "pan_candidates_dropped": dropped,
             "skipped_in_tests_and_docs": skipped,
             "known_test_cards_ignored": len(_KNOWN_TEST_PANS),
+            **skipped_files.to_metadata(),
         }
     )
     return result

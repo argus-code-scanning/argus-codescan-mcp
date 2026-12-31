@@ -7,6 +7,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from argus_languages.skipped import SkipLog
+
 from argus.git_files import GitFilesError, ReviewTree, build_review_tree, list_changed_files
 from argus.models import AggregatedReport, Finding, ScanResult, ScanType, Severity
 from argus.tools.malware import run_malware_scan
@@ -24,7 +26,7 @@ def _remap_results(results: list[ScanResult], tree: ReviewTree) -> list[ScanResu
     return results
 
 
-def _empty_review_result(repo_root: Path, *, reason: str) -> list[ScanResult]:
+def _empty_review_result(repo_root: Path, *, reason: str, skipped: SkipLog) -> list[ScanResult]:
     return [
         ScanResult(
             tool="argus-review",
@@ -33,7 +35,13 @@ def _empty_review_result(repo_root: Path, *, reason: str) -> list[ScanResult]:
             findings=[],
             errors=[],
             tool_available=True,
-            metadata={"review": True, "message": reason, "files": [], "file_count": 0},
+            metadata={
+                "review": True,
+                "message": reason,
+                "files": [],
+                "file_count": 0,
+                **skipped.to_metadata(),
+            },
         )
     ]
 
@@ -51,8 +59,9 @@ async def run_review(
 
     Does not modify source files. Findings use repo-relative paths when possible.
     """
+    skipped = SkipLog()
     try:
-        repo_root, files = list_changed_files(target, staged=staged, base=base)
+        repo_root, files = list_changed_files(target, staged=staged, base=base, skipped=skipped)
     except GitFilesError as exc:
         result = ScanResult(
             tool="argus-review",
@@ -69,9 +78,12 @@ async def run_review(
         empty = _empty_review_result(
             repo_root,
             reason=(
-                f"No changed files to review ({mode}). "
+                f"None of the changed files could be reviewed ({mode})."
+                if skipped.to_metadata()
+                else f"No changed files to review ({mode}). "
                 "Working tree matches the selected baseline."
             ),
+            skipped=skipped,
         )
         return AggregatedReport(target=str(repo_root), results=empty)
 
@@ -110,7 +122,12 @@ async def run_review(
             "file_count": len(tree.relative_files),
         }
         if remapped:
-            remapped[0].metadata = {**(remapped[0].metadata or {}), **meta}
+            skipped.extend(remapped[0].metadata or {})
+            remapped[0].metadata = {
+                **(remapped[0].metadata or {}),
+                **meta,
+                **skipped.to_metadata(),
+            }
         else:
             remapped = [
                 ScanResult(
@@ -126,7 +143,7 @@ async def run_review(
                             description="No scanner returned results for the changed-file set.",
                         )
                     ],
-                    metadata=meta,
+                    metadata={**meta, **skipped.to_metadata()},
                 )
             ]
         return AggregatedReport(target=str(repo_root), results=remapped)
