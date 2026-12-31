@@ -70,7 +70,12 @@ from argus.tools.terraform import (
     run_tflint,
     run_tfsec,
 )
-from argus.utils import collect_scan_results, format_markdown_report, is_tool_available
+from argus.utils import (
+    collect_scan_results,
+    format_markdown_report,
+    is_tool_available,
+    with_skipped_note,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -1356,7 +1361,11 @@ async def _finish_scan(
         if fmt != "json":
             return [
                 types.TextContent(
-                    type="text", text=format_vibe_markdown(summary, report.target) + upload_note
+                    type="text",
+                    text=with_skipped_note(
+                        format_vibe_markdown(summary, report.target), report_dict
+                    )
+                    + upload_note,
                 )
             ]
         report_dict["vibe"] = summary
@@ -1366,7 +1375,10 @@ async def _finish_scan(
 
         groups = group_findings_by_rule(report_dict)
         if fmt != "json":
-            text = format_rule_groups_markdown(groups, report.target) + upload_note
+            text = (
+                with_skipped_note(format_rule_groups_markdown(groups, report.target), report_dict)
+                + upload_note
+            )
             return [types.TextContent(type="text", text=text)]
         report_dict["rule_groups"] = groups
 

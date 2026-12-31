@@ -8,9 +8,16 @@
   rule, count, the three files with the most findings (`+N more` for the rest) and the
   fix. Rules sort by severity, then count. Works with `--format table` and `json`
   (JSON adds a `ruleGroups` list and keeps `results`). `--fail-on` is unchanged (#385).
+- **Skipped files are listed.** When the built-in scanners could not look at a file or
+  folder (unreadable, too deep, symlink, not a regular file, too large), the table ends
+  with one line that names it, and the JSON result has `metadata.skipped_files` and
+  `skipped_count`. `review` lists changed symlinks and submodules too. Exit codes are
+  unchanged (#420).
 
 ### Changed
 
+- **Folders are scanned down to 16 levels**, as in the Python package (was 14 for the
+  code and PII scans, 12 for the built-in secrets scan) (#420).
 - **`scan sca` audits every npm project in a monorepo.** Every `package.json` with a
   `package-lock.json` or `npm-shrinkwrap.json` is audited (skipping `node_modules`);
   packages no lockfile covers are listed as notes. Findings are one per advisory

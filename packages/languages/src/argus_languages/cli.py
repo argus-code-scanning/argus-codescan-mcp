@@ -5,6 +5,7 @@ import json
 import sys
 
 from argus_languages import __version__, scan_directory
+from argus_languages.skipped import skipped_line
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,6 +42,9 @@ def main(argv: list[str] | None = None) -> int:
             sev = f.severity.value.upper()
             loc = f"{f.file}:{f.line}" if f.file else "?"
             print(f"[{sev}] {loc} — {f.title} ({f.rule_id})")
+        note = skipped_line([result.metadata])
+        if note:
+            print(note)
 
     return 1 if result.findings else 0
 

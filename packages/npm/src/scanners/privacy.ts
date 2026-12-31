@@ -9,6 +9,7 @@ import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { runNativeSast, sharedRules, type Rule } from "./native-sast.js";
 import { downgrade, pathContext } from "./noise.js";
+import { MAX_SCAN_DEPTH, SkipLog, isDirectoryLink } from "./skipped.js";
 import type { Finding, ScanResult } from "./types.js";
 
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", "vendor", "target", ".venv", "venv", "__pycache__"]);
@@ -92,12 +93,16 @@ function lineHasRealPan(rule: Rule, line: string, dataFile = false): boolean {
   return false;
 }
 
-function walk(dir: string, out: string[], accept: (name: string) => boolean, depth = 0): void {
-  if (depth > 14) return;
+function walk(dir: string, out: string[], accept: (name: string) => boolean, skipped: SkipLog, depth = 0): void {
+  if (depth > MAX_SCAN_DEPTH) {
+    skipped.add(dir, "too-deep");
+    return;
+  }
   let entries: string[];
   try {
     entries = readdirSync(dir);
   } catch {
+    skipped.add(dir, "unreadable");
     return;
   }
   for (const name of entries) {
@@ -107,11 +112,16 @@ function walk(dir: string, out: string[], accept: (name: string) => boolean, dep
     try {
       st = lstatSync(full);
     } catch {
+      skipped.add(full, "unreadable");
       continue;
     }
-    if (st.isSymbolicLink()) continue;
-    if (st.isDirectory()) walk(full, out, accept, depth + 1);
-    else if (accept(name)) out.push(full);
+    if (st.isDirectory()) walk(full, out, accept, skipped, depth + 1);
+    else if (st.isSymbolicLink()) {
+      if (isDirectoryLink(full) || accept(name)) skipped.add(full, "symlink");
+    } else if (accept(name)) {
+      if (st.isFile()) out.push(full);
+      else skipped.add(full, "not-a-regular-file");
+    }
   }
 }
 
@@ -182,12 +192,19 @@ export async function runPiiScan(target: string): Promise<ScanResult> {
   // Data files (fixtures, dumps, config) with the hardcoded-PII and card rules.
   const dataRules = rules.filter((r) => r.id.startsWith("pii-hardcoded") || r.id === PAN_RULE);
   const files: string[] = [];
-  if (lstatSync(target).isDirectory()) walk(target, files, isDataFile);
+  const skippedFiles = new SkipLog(root);
+  if (lstatSync(target).isDirectory()) walk(target, files, isDataFile, skippedFiles);
   else if (isDataFile(basename(target))) files.push(target);
   for (const file of files) {
     try {
-      if (statSync(file).size > MAX_FILE) continue;
+      const st = statSync(file);
+      if (!st.isFile() || st.size > MAX_FILE) {
+        skippedFiles.add(file, st.isFile() ? "too-large" : "not-a-regular-file");
+        continue;
+      }
+      if (!cache.has(file)) cache.set(file, readFileSync(file, "utf8").split("\n"));
     } catch {
+      skippedFiles.add(file, "unreadable");
       continue;
     }
     const rel = posixRel(root, file);
@@ -214,6 +231,7 @@ export async function runPiiScan(target: string): Promise<ScanResult> {
       }
     });
   }
+  skippedFiles.attach(result);
   if (skipped) {
     (result.notes ??= []).push(
       `${skipped} name/email/phone/address match(es) in tests and docs not listed (sample data).`,
@@ -255,7 +273,8 @@ export async function runPrivacyScan(target: string): Promise<ScanResult> {
   for (const f of result.findings) if (f.file) f.file = f.file.split(sep).join("/");
   const root = lstatSync(target).isDirectory() ? target : dirname(target);
   const files: string[] = [];
-  if (lstatSync(target).isDirectory()) walk(target, files, (n) => SOURCE_EXT.test(n) && !LOCKFILES.has(n));
+  // Only looks for consent and deletion code; runNativeSast already lists what was skipped.
+  if (lstatSync(target).isDirectory()) walk(target, files, (n) => SOURCE_EXT.test(n) && !LOCKFILES.has(n), new SkipLog());
   else files.push(target);
 
   let consent: string | undefined;

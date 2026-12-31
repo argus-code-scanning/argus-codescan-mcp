@@ -17,12 +17,21 @@ AI agent rules files (CLAUDE.md, AGENTS.md, .cursorrules, ...) are left to the
 from __future__ import annotations
 
 import re
+import stat
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
 from argus_languages.discover import SKIP_DIRS, discover_files
 from argus_languages.noise import in_vendored_library, path_context
+from argus_languages.skipped import (
+    MAX_SCAN_DEPTH,
+    NOT_A_REGULAR_FILE,
+    SYMLINK,
+    TOO_DEEP,
+    UNREADABLE,
+    SkipLog,
+)
 
 from argus.models import Finding, ScanType, Severity
 
@@ -289,38 +298,52 @@ def scan_text(text: str, relative: str, markdown: bool = False, context: str = "
     return findings
 
 
-def _markdown_files(root: Path) -> list[Path]:
+def _markdown_files(root: Path, skipped: SkipLog) -> list[Path]:
     out: list[Path] = []
 
     def walk(directory: Path, depth: int) -> None:
-        if depth > 16:
+        if depth > MAX_SCAN_DEPTH:
+            skipped.add(directory.relative_to(root).as_posix(), TOO_DEEP)
             return
         try:
             entries = list(directory.iterdir())
         except OSError:
+            skipped.add(directory.relative_to(root).as_posix(), UNREADABLE)
             return
         for entry in entries:
-            if entry.is_symlink() or entry.name in SKIP_DIRS or entry.name.startswith("."):
+            if entry.name in SKIP_DIRS or entry.name.startswith("."):
                 continue
-            if entry.is_dir():
+            relative = entry.relative_to(root).as_posix()
+            markdown = entry.suffix.lower() in MARKDOWN_SUFFIXES
+            try:
+                mode = entry.lstat().st_mode
+            except OSError:
+                skipped.add(relative, UNREADABLE)
+                continue
+            if stat.S_ISDIR(mode):
                 walk(entry, depth + 1)
-            elif entry.suffix.lower() in MARKDOWN_SUFFIXES:
+            elif markdown and stat.S_ISLNK(mode):
+                skipped.add(relative, SYMLINK)
+            elif markdown and not stat.S_ISREG(mode):
+                skipped.add(relative, NOT_A_REGULAR_FILE)
+            elif markdown:
                 out.append(entry)
 
     walk(root, 0)
     return out
 
 
-def scan_invisible_unicode(target: str | Path) -> list[Finding]:
+def scan_invisible_unicode(target: str | Path, skipped: SkipLog | None = None) -> list[Finding]:
     """Invisible-character findings for every source file the language scanner reads, and Markdown."""
     path = Path(target).resolve()
     if not path.exists():
         return []
     root = path if path.is_dir() else path.parent
-    discovered = discover_files(path)
+    log = skipped if skipped is not None else SkipLog()
+    discovered = discover_files(path, log)
     files = [(f.path, f.relative, False) for f in discovered]
     if path.is_dir():
-        files += [(p, str(p.relative_to(root)), True) for p in _markdown_files(path)]
+        files += [(p, str(p.relative_to(root)), True) for p in _markdown_files(path, log)]
     elif path.suffix.lower() in MARKDOWN_SUFFIXES:
         files.append((path, path.name, True))
 
@@ -335,6 +358,7 @@ def scan_invisible_unicode(target: str | Path) -> list[Finding]:
         try:
             text = file_path.read_text(encoding="utf-8", errors="replace")
         except OSError:
+            log.add(Path(relative).as_posix(), UNREADABLE)
             continue
         posix = Path(relative).as_posix()
         if path_context(posix) == "generated" or (

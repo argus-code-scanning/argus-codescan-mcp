@@ -22,7 +22,8 @@ OPTIONS:
 
 The path locates the repository; review covers its changed files.
 Without --staged or --base, review compares the working tree with HEAD
-and includes untracked files. Deleted files and symlinks are skipped.
+and includes untracked files. Deleted files are skipped; skipped symlinks and
+submodules are listed in the report.
 This scans whole changed files, not only changed lines.
 For malware scanning and full tool coverage, use argus review (Python).
 `);
@@ -63,7 +64,10 @@ export async function runReviewCli(args: string[]): Promise<number> {
     }
     const { report, files } = await runReview(target, { staged, base });
     console.error(`Changed files scanned: ${files.length}`);
-    if (files.length === 0) console.error("No changed files to review.");
+    if (files.length === 0) {
+      const skipped = report.results.some((result) => result.metadata);
+      console.error(skipped ? "None of the changed files could be reviewed." : "No changed files to review.");
+    }
     return printScanReport(report, format, failOn, { csvPath, writeCsv, includeLowConfidence });
   } catch (err) {
     console.error(`Review failed: ${err instanceof Error ? err.message : String(err)}`);

@@ -1,8 +1,18 @@
 from __future__ import annotations
 
 import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
+
+from argus_languages.skipped import (
+    MAX_SCAN_DEPTH,
+    NOT_A_REGULAR_FILE,
+    SYMLINK,
+    TOO_DEEP,
+    UNREADABLE,
+    SkipLog,
+)
 
 SKIP_DIRS = {
     "node_modules", ".git", "dist", "build", ".next", "coverage", "vendor",
@@ -168,7 +178,7 @@ def _is_build_output(directory: Path) -> bool:
             if child.suffix.lower() in _BUILD_OUTPUT_SUFFIXES:
                 return True
     except OSError:
-        return True
+        return False  # the walk reports it as unreadable
     return False
 
 
@@ -251,9 +261,24 @@ def classify_file(path: Path, root: Path, content: str) -> LanguageId | None:
     return EXT_MAP.get(ext)
 
 
-def discover_files(target: Path) -> list[ScannedFile]:
+def _may_be_scanned(path: Path, root: Path) -> bool:
+    """Whether a file that was not read could have been scanned, going by its name.
+
+    YAML, JSON, Info.plist and extensionless files are classified by their content, so they count.
+    """
+    if classify_file(path, root, "") is not None:
+        return True
+    return path.suffix.lower() in ("", ".yaml", ".yml", ".json") or path.name == "Info.plist"
+
+
+def discover_files(target: Path, skipped: SkipLog | None = None) -> list[ScannedFile]:
+    """Files under ``target`` to scan; what could not be looked at is added to ``skipped``."""
     root = target if target.is_dir() else target.parent
     out: list[ScannedFile] = []
+    log = skipped if skipped is not None else SkipLog()
+
+    def skip(entry: Path, reason: str) -> None:
+        log.add(entry.relative_to(root).as_posix(), reason)
 
     def should_skip_dir(entry: Path, name: str) -> bool:
         if name in SKIP_DIRS:
@@ -271,48 +296,58 @@ def discover_files(target: Path) -> list[ScannedFile]:
             return True
         return False
 
+    def add_file(entry: Path, mode: int) -> None:
+        # Opening a FIFO or a device can block the scan, so only regular files are read.
+        if not stat.S_ISREG(mode):
+            if _may_be_scanned(entry, root):
+                skip(entry, NOT_A_REGULAR_FILE)
+            return
+        try:
+            content = entry.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            if _may_be_scanned(entry, root):
+                skip(entry, UNREADABLE)
+            return
+        language = classify_file(entry, root, content)
+        if language:
+            relative = entry.relative_to(root).as_posix()
+            out.append(ScannedFile(path=entry, relative=relative, language=language))
+
+    def visit(entry: Path, depth: int) -> None:
+        mode = entry.lstat().st_mode
+        # Do not follow project symlinks: they can escape the scan root or
+        # create cycles, and relative-path reporting assumes files stay inside it.
+        if stat.S_ISLNK(mode):
+            if entry.name != "bin" and should_skip_dir(entry, entry.name):
+                log.ignored += 1
+            elif entry.is_dir() or _may_be_scanned(entry, root):
+                skip(entry, SYMLINK)
+        elif should_skip_dir(entry, entry.name):
+            log.ignored += 1
+        elif stat.S_ISDIR(mode):
+            walk(entry, depth + 1)
+        else:
+            add_file(entry, mode)
+
     def walk(directory: Path, depth: int) -> None:
-        if depth > 16:
+        if depth > MAX_SCAN_DEPTH:
+            skip(directory, TOO_DEEP)
             return
         try:
             entries = list(directory.iterdir())
         except OSError:
+            skip(directory, UNREADABLE)
             return
         for entry in entries:
-            # Do not follow project symlinks: they can escape the scan root or
-            # create cycles, and relative-path reporting assumes files stay inside it.
-            if entry.is_symlink():
-                continue
-            if should_skip_dir(entry, entry.name):
-                continue
-            if entry.is_dir():
-                walk(entry, depth + 1)
-                continue
             try:
-                content = entry.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                continue
-            language = classify_file(entry, root, content)
-            if not language:
-                continue
-            out.append(
-                ScannedFile(
-                    path=entry,
-                    relative=entry.relative_to(root).as_posix(),
-                    language=language,
-                )
-            )
+                visit(entry, depth)
+            except OSError:  # in a folder that can be listed but not entered
+                skip(entry, UNREADABLE)
 
-    if target.is_file():
-        try:
-            content = target.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            return []
-        language = classify_file(target, root, content)
-        if language:
-            out.append(ScannedFile(path=target, relative=target.name, language=language))
-    else:
+    if target.is_dir():
         walk(target, 0)
+    elif target.exists():
+        add_file(target, target.stat().st_mode)
 
     return out
 

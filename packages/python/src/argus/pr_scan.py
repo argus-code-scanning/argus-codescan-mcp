@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from argus_languages.skipped import SkipLog
+
 from argus.models import ScanResult
 
 DEFAULT_PR_FILE_LIMIT = 50
@@ -158,7 +160,14 @@ def rebase_finding_paths(results: list[ScanResult], scanned: str, root: str) -> 
     if not scanned_path.is_absolute():
         scanned_path = (Path.cwd() / scanned_path).resolve()
     base = scanned_path if scanned_path.is_dir() else scanned_path.parent
+    real_path = scanned_path.resolve()  # the built-in scanners resolve their target
+    real_base = real_path if real_path.is_dir() else real_path.parent
     for result in results:
+        for skipped in result.metadata.get("skipped_files", []):
+            try:
+                skipped["path"] = (real_base / skipped["path"]).relative_to(root_path).as_posix()
+            except ValueError:
+                continue  # outside the repository: leave it as reported
         for finding in result.findings:
             if not finding.file:
                 continue
@@ -197,4 +206,8 @@ def merge_results_by_tool(results: list[ScanResult]) -> list[ScanResult]:
                 current.errors.append(error)
         if not result.tool_available:
             current.tool_available = False
+        skipped = SkipLog()
+        skipped.extend(current.metadata)
+        skipped.extend(result.metadata)
+        current.metadata.update(skipped.to_metadata())
     return [merged[name] for name in order]

@@ -1,12 +1,13 @@
 /** Native SAST and secrets review of a temporary snapshot of changed files. */
 import { execa } from "execa";
-import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { buildReport } from "./scanners/report.js";
 import { runAllSast } from "./scanners/sast.js";
 import { runAllSecrets } from "./scanners/secrets.js";
-import type { ScanReport } from "./scanners/types.js";
+import { SkipLog, type SkipReason } from "./scanners/skipped.js";
+import type { ScanReport, ScanResult } from "./scanners/types.js";
 
 const SKIP_DIRS = new Set([
   "node_modules", ".git", "dist", "build", ".next", "coverage", "vendor",
@@ -25,8 +26,27 @@ async function git(root: string, args: string[]): Promise<string> {
   return stdout;
 }
 
+function isOutside(root: string, path: string): boolean {
+  const rel = relative(root, path);
+  return isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`);
+}
+
+/** Why a changed symlink in the working tree is skipped: it leads out of the repository, or not. */
+async function linkReason(repoRoot: string, link: string): Promise<SkipReason> {
+  try {
+    return isOutside(await realpath(repoRoot), await realpath(link)) ? "outside-root" : "symlink";
+  } catch {
+    // A dangling link has no real path; go by where it points.
+    return isOutside(repoRoot, resolve(dirname(link), await readlink(link))) ? "outside-root" : "symlink";
+  }
+}
+
 /** Locate the repository and list changed paths without Git's filename quoting. */
-export async function listReviewFiles(target: string, options: ReviewOptions = {}): Promise<{
+export async function listReviewFiles(
+  target: string,
+  options: ReviewOptions = {},
+  skipped = new SkipLog(),
+): Promise<{
   repoRoot: string;
   files: string[];
 }> {
@@ -61,9 +81,17 @@ export async function listReviewFiles(target: string, options: ReviewOptions = {
     await add(["ls-files", "--others", "--exclude-standard", "-z", "--"]);
   }
   const files = [...new Set(names)].filter((name) => {
-    const rel = relative(repoRoot, resolve(repoRoot, name));
-    return rel !== "" && !isAbsolute(rel) && rel !== ".." &&
-      !rel.startsWith(`..${sep}`) && !name.split("/").some((part) => SKIP_DIRS.has(part));
+    const path = resolve(repoRoot, name);
+    if (path === resolve(repoRoot)) return false;
+    if (isOutside(repoRoot, path)) {
+      skipped.add(name, "outside-root");
+      return false;
+    }
+    if (name.split("/").some((part) => SKIP_DIRS.has(part))) {
+      skipped.ignored++;
+      return false;
+    }
+    return true;
   }).sort();
   return { repoRoot, files };
 }
@@ -73,8 +101,17 @@ export async function runReview(target: string, options: ReviewOptions = {}): Pr
   report: ScanReport;
   files: string[];
 }> {
-  const { repoRoot, files } = await listReviewFiles(target, options);
-  if (files.length === 0) return { report: buildReport(repoRoot, "review", []), files: [] };
+  const skipped = new SkipLog();
+  const { repoRoot, files } = await listReviewFiles(target, options, skipped);
+  const withSkipped = (results: ScanResult[]): ScanResult[] => {
+    if (!skipped.toMetadata()) return results;
+    const all = results.length
+      ? results
+      : [{ tool: "argus-review", scanType: "review", target: repoRoot, findings: [], errors: [] }];
+    skipped.attach(all[0]);
+    return all;
+  };
+  if (files.length === 0) return { report: buildReport(repoRoot, "review", withSkipped([])), files: [] };
   const tree = await mkdtemp(join(tmpdir(), "argus-review-"));
   const copied: string[] = [];
   try {
@@ -83,7 +120,13 @@ export async function runReview(target: string, options: ReviewOptions = {}): Pr
       if (options.staged) {
         const entry = await git(repoRoot, ["ls-files", "--stage", "-z", "--", name]);
         // Never materialise symlinks or submodules as source files.
-        if (!entry.startsWith("100644 ") && !entry.startsWith("100755 ")) continue;
+        if (!entry.startsWith("100644 ") && !entry.startsWith("100755 ")) {
+          if (entry.startsWith("120000 ")) {
+            const link = resolve(repoRoot, dirname(name), await git(repoRoot, ["show", `:${name}`]));
+            skipped.add(name, isOutside(repoRoot, link) ? "outside-root" : "symlink");
+          } else if (entry) skipped.add(name, "not-a-regular-file");
+          continue;
+        }
         const result = await execa("git", ["show", `:${name}`], {
           cwd: repoRoot, encoding: "buffer", stripFinalNewline: false,
         });
@@ -98,7 +141,14 @@ export async function runReview(target: string, options: ReviewOptions = {}): Pr
             current = join(current, part);
             if ((await lstat(current)).isSymbolicLink()) { symlink = true; break; }
           }
-          if (symlink || !(await lstat(source)).isFile()) continue;
+          if (symlink || !(await lstat(source)).isFile()) {
+            // Git lists an untracked nested repository with a trailing slash.
+            skipped.add(
+              name.replace(/\/$/, ""),
+              symlink ? await linkReason(repoRoot, current) : "not-a-regular-file",
+            );
+            continue;
+          }
           content = await readFile(source);
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
@@ -110,7 +160,7 @@ export async function runReview(target: string, options: ReviewOptions = {}): Pr
       await writeFile(destination, content, { mode: 0o600 });
       copied.push(name);
     }
-    if (copied.length === 0) return { report: buildReport(repoRoot, "review", []), files: [] };
+    if (copied.length === 0) return { report: buildReport(repoRoot, "review", withSkipped([])), files: [] };
     // Wait for both batches before cleanup, even when one scanner rejects.
     const batches = await Promise.allSettled([runAllSast(tree), runAllSecrets(tree)]);
     const results = batches.flatMap((batch) => {
@@ -125,7 +175,7 @@ export async function runReview(target: string, options: ReviewOptions = {}): Pr
         finding.file = path.split(sep).join("/");
       }
     }
-    return { report: buildReport(repoRoot, "review", results), files: copied };
+    return { report: buildReport(repoRoot, "review", withSkipped(results)), files: copied };
   } finally {
     await rm(tree, { recursive: true, force: true });
   }

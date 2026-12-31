@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import type { Finding, ScanReport, ScanResult, Severity } from "./types.js";
 import { countsTowardFailure } from "./noise.js";
 import { applyPolicy, loadPolicy } from "./policy.js";
+import { skippedLine } from "./skipped.js";
 import { formatVibeReport, vibeSummary } from "./vibe.js";
 
 function countBySeverity(results: ScanResult[]) {
@@ -26,6 +27,12 @@ export function buildReport(
 }
 
 const LOCATION_WIDTH = 26;
+
+/** `text` with the skipped-files line at the end, unchanged when nothing was skipped. */
+function withSkippedLine(text: string, report: ScanReport): string {
+  const line = skippedLine(report.results);
+  return line ? `${text}\n\n${line}` : text;
+}
 
 /** Keep the end of long paths (file name and line), not the start. */
 export function fitLocation(location: string, width = LOCATION_WIDTH): string {
@@ -64,7 +71,7 @@ export function formatTable(report: ScanReport): string {
 
   if (report.summary.total === 0) {
     lines.push("No security findings.");
-    return lines.join("\n");
+    return withSkippedLine(lines.join("\n"), report);
   }
 
   lines.push("SEVERITY  LOCATION                   FINDING");
@@ -105,7 +112,7 @@ export function formatTable(report: ScanReport): string {
     }
   }
 
-  return lines.join("\n");
+  return withSkippedLine(lines.join("\n"), report);
 }
 
 const SEVERITY_ORDER: Severity[] = ["critical", "high", "moderate", "low", "info"];
@@ -168,7 +175,7 @@ export function formatRuleGroups(report: ScanReport, groups: RuleGroup[]): strin
   lines.push("");
   if (groups.length === 0) {
     lines.push("No security findings.");
-    return lines.join("\n");
+    return withSkippedLine(lines.join("\n"), report);
   }
   const ruleWidth = Math.min(Math.max(...groups.map((g) => g.ruleId.length), 4), 40);
   const filesCell = (g: RuleGroup) => g.files.join(", ") + (g.moreFiles ? ` +${g.moreFiles} more` : "");
@@ -180,7 +187,7 @@ export function formatRuleGroups(report: ScanReport, groups: RuleGroup[]): strin
       `${g.severity.toUpperCase().padEnd(8)}  ${rule.padEnd(ruleWidth)}  ${String(g.count).padStart(5)}  ${filesCell(g).padEnd(filesWidth)}  ${g.fix}`.trimEnd(),
     );
   }
-  return lines.join("\n");
+  return withSkippedLine(lines.join("\n"), report);
 }
 
 /** Findings at or above failOn; low-confidence ones only when includeLowConfidence. */
@@ -425,7 +432,11 @@ export function printScanReport(
 
   if (options.vibe && format !== "csv" && format !== "junit") {
     const summary = vibeSummary(report.results, report.target);
-    console.log(format === "json" ? JSON.stringify({ ...report, vibe: summary }, null, 2) : formatVibeReport(summary, report.target));
+    console.log(
+      format === "json"
+        ? JSON.stringify({ ...report, vibe: summary }, null, 2)
+        : withSkippedLine(formatVibeReport(summary, report.target), report),
+    );
   } else if (options.groupBy === "rule" && format === "json") {
     console.log(JSON.stringify({ ...report, ruleGroups: groupFindingsByRule(report) }, null, 2));
   } else if (options.groupBy === "rule" && format === "table") {
